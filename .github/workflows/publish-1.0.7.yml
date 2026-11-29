@@ -57,6 +57,7 @@ jobs:
           @{
             Action = 'Install'
             SerialOverlay = $true
+            Overwrite = $false
             Destination = Join-Path $env:RUNNER_TEMP 'R49-serial-network'
             Release = @{
               Tag = 'r49'
