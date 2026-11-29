@@ -6,7 +6,7 @@ A Windows launcher for running a library of Commander X16 programs with your cho
 
 ## Favorites
 
-Drag a program above or below another program to reorder Favorites. The right-click menu also offers **Move up**, **Move down**, **Send to top**, and **Send to bottom**. F.A.T. saves the order across restarts. Favorites names are unique. Add a version or another detail when renaming or adding a program with a name already in use.
+Drag a program above or below another program to reorder Favorites. The right-click menu also offers **Move up**, **Move down**, **Send to top**, and **Send to bottom**. X16 For All Time saves the order across restarts. Favorites names are unique. Add a version or another detail when renaming or adding a program with a name already in use.
 
 Choose **Browse X16 Files** to find a program or **Add a local program** to use one you have. On first run, the launcher opens **Emulators** and prompts you to install X16Emu or register an existing copy. Registering the first emulator unlocks **Favorites**, **X16 Files**, and **SD Card Kit**.
 
@@ -34,9 +34,9 @@ Browse the Commander X16 SD Card Starter Kit as a folder tree. Search by program
 
 Use **Register existing** for an unpacked folder or executable, including renamed builds. **Install or update** installs official Windows releases side by side. **Edit emulator** updates the build name, executable path, and whether standard X16Emu options are supported. ROM and extra arguments are set in the build’s profile.
 
-For automatic setup, select **R49 Win64** and check **Install Serial/Network overlay**. F.A.T. downloads and verifies the official 0.2.1 ZIP and applies it to a clean R49 install. To upgrade an existing managed overlay, select its existing install location and choose **Overwrite existing installation** to retain the emulator registration and saved profiles.
+For automatic setup, select **R49 Win64** and check **Install Serial/Network overlay**. X16 For All Time downloads and verifies the official 0.2.1 ZIP and applies it to a clean R49 install. To upgrade an existing managed overlay, select its existing install location and choose **Overwrite existing installation** to retain the emulator registration and saved profiles.
 
-For manual setup, extract the full overlay ZIP over a copy of a clean R49 Win64 install. Retain the stock R49 `rom.bin` and all DLLs supplied in the overlay. Then use **Register existing** or **Edit emulator** to select the overlaid executable. F.A.T. recognizes both 0.2.1 and known 0.2.0 installs. **Enable serial card** starts checked for a new overlay configuration and can be turned off per profile or program. Stock R49 leaves the control disabled. [Download the official 0.2.1 overlay](https://github.com/oodler577/x16-emulator/releases/download/serial-network-v0.2.1/x16emu-serial-network-windows-x86_64.zip)
+For manual setup, extract the full overlay ZIP over a copy of a clean R49 Win64 install. Retain the stock R49 `rom.bin` and all DLLs supplied in the overlay. Then use **Register existing** or **Edit emulator** to select the overlaid executable. X16 For All Time recognizes both 0.2.1 and known 0.2.0 installs. **Enable serial card** starts checked for a new overlay configuration and can be turned off per profile or program. Stock R49 leaves the control disabled. [Download the official 0.2.1 overlay](https://github.com/oodler577/x16-emulator/releases/download/serial-network-v0.2.1/x16emu-serial-network-windows-x86_64.zip)
 
 To try the bundled Gopher demo, use **Run once…** to open `x16net-gopher.prg` in the overlaid emulator's folder. Keep the supplied `x16net.bin` alongside it, choose the overlaid emulator, and enable the serial card.
 

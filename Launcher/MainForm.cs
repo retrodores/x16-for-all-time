@@ -442,7 +442,7 @@ namespace CommanderX16
         private static string IssueUrl(string repo, string title, string programId)
         {
             var version = typeof(MainForm).Assembly.GetName().Version.ToString(3);
-            var body = "F.A.T. version: " + version + Environment.NewLine +
+            var body = "X16 For All Time version: " + version + Environment.NewLine +
                 (programId == null ? "" : "Catalog ID: " + programId + Environment.NewLine) +
                 Environment.NewLine + "Describe what happened and what you expected:";
             return repo + "/issues/new?title=" + Uri.EscapeDataString(title) + "&body=" + Uri.EscapeDataString(body);
