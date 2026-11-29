@@ -290,7 +290,7 @@ namespace CommanderX16
         [DataMember] public string Asset;
         [DataMember] public string InstallRoot;
         [DataMember(EmitDefaultValue = false)] public string SerialOverlayVersion;
-        public bool SupportsSerialCard => SerialOverlayVersion == SerialNetworkOverlay.Version;
+        public bool SupportsSerialCard => SerialNetworkOverlay.IsKnownVersion(SerialOverlayVersion);
         [DataMember] public bool UpstreamOptions;
         [DataMember] public string Extra;
         [DataMember] public string DefaultRom;

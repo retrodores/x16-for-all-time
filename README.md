@@ -32,7 +32,14 @@ Browse the Commander X16 SD Card Starter Kit as a folder tree. Search by program
 
 ## Emulators and profiles
 
-Use **Register existing** for an unpacked folder or executable, including renamed builds. **Install or update** installs official Windows releases side by side. **Edit emulator** updates the build name, executable path, and whether standard X16Emu options are supported. ROM and extra arguments are set in the build’s profile. For serial networking, select **R49 Win64** and check **Install Serial/Network overlay**. F.A.T. installs the verified overlay ZIP into the R49 folder and keeps the base ROM. **Enable serial card** starts checked for this build and can be turned off per profile or program. The control is disabled for stock emulators. The matching manually overlaid R49 installation can also be registered.
+Use **Register existing** for an unpacked folder or executable, including renamed builds. **Install or update** installs official Windows releases side by side. **Edit emulator** updates the build name, executable path, and whether standard X16Emu options are supported. ROM and extra arguments are set in the build’s profile.
+
+For automatic setup, select **R49 Win64** and check **Install Serial/Network overlay**. F.A.T. downloads and verifies the official 0.2.1 ZIP and applies it to a clean R49 install. To upgrade an existing managed overlay, select its existing install location and choose **Overwrite existing installation** to retain the emulator registration and saved profiles.
+
+For manual setup, extract the full overlay ZIP over a copy of a clean R49 Win64 install. Retain the stock R49 `rom.bin` and all DLLs supplied in the overlay. Then use **Register existing** or **Edit emulator** to select the overlaid executable. F.A.T. recognizes both 0.2.1 and known 0.2.0 installs. **Enable serial card** starts checked for a new overlay configuration and can be turned off per profile or program. Stock R49 leaves the control disabled. [Download the official 0.2.1 overlay](https://github.com/oodler577/x16-emulator/releases/download/serial-network-v0.2.1/x16emu-serial-network-windows-x86_64.zip)
+
+To try the bundled Gopher demo, use **Run once…** to open `x16net-gopher.prg` in the overlaid emulator's folder. Keep the supplied `x16net.bin` alongside it, choose the overlaid emulator, and enable the serial card.
+
 
 Each build starts with a **Default** profile and can have additional named profiles with **New profile**, **Edit**, **Duplicate**, **Delete**, and **Set as default**. Profiles prefill PRG settings and Favorites defaults. Saving either makes an independent copy, including the effective ROM and extra arguments. Each X16Emu install creates 24 presets that cover 65C02 and 65C816, 2, 4, and 8 MHz, and 512, 1024, 1536, and 2048 KiB of banked RAM. Every new preset and the new **Default** profile use 2× display scale. Reinstalling preserves edits to those profiles. Use **Advanced hardware** to enter custom clock and RAM values.
 

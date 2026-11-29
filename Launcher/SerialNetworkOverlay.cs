@@ -6,7 +6,11 @@ namespace CommanderX16
 {
     internal static class SerialNetworkOverlay
     {
-        public const string Version = "0.2.0";
+        public const string Version = "0.2.1";
+        private const string PreviousVersion = "0.2.0";
+        private const string R49RomHash = "b81654cc8c87ed96e3ffc7c8e7c312c9f3b7b870c7bb34de61e61eac931b819a";
+
+        public static bool IsKnownVersion(string version) => version == Version || version == PreviousVersion;
 
         public static bool Supports(Release release) => Environment.Is64BitOperatingSystem &&
             MainForm.Same(release?.Tag, "r49") && MainForm.Same(release?.Asset, "x16emu_win64-r49.zip");
@@ -17,11 +21,24 @@ namespace CommanderX16
             try
             {
                 var exe = new FileInfo(executable);
-                if (exe.Length != 1094580) return null;
+                string version;
+                string executableHash;
+                switch (exe.Length)
+                {
+                    case 1014736:
+                        version = Version;
+                        executableHash = "7146eeb2df7e58702984634a5b6d87ec6f08521823024e006a116d2e1fe6a84c";
+                        break;
+                    case 1094580:
+                        version = PreviousVersion;
+                        executableHash = "13e02042ddf8a2989872ec3230c3897f85028e2b9e40e6307d1de6b8ceb1ce65";
+                        break;
+                    default:
+                        return null;
+                }
                 var rom = Path.Combine(exe.DirectoryName, "rom.bin");
-                if (!File.Exists(rom)) return null;
-                return Matches(executable, "13e02042ddf8a2989872ec3230c3897f85028e2b9e40e6307d1de6b8ceb1ce65") &&
-                    Matches(rom, "b81654cc8c87ed96e3ffc7c8e7c312c9f3b7b870c7bb34de61e61eac931b819a") ? Version : null;
+                return File.Exists(rom) && Matches(executable, executableHash) && Matches(rom, R49RomHash)
+                    ? version : null;
             }
             catch (IOException) { return null; }
             catch (UnauthorizedAccessException) { return null; }

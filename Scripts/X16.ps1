@@ -93,14 +93,14 @@ function Install-X16Release($Release, [string]$Destination, [bool]$Overwrite, [b
         }
         if ($SerialOverlay) {
             $step = 'Serial/Network overlay download'
-            Show-Stage "Downloading Serial/Network overlay 0.2.0..."
+            Show-Stage "Downloading Serial/Network overlay 0.2.1..."
             $overlayZip = Join-Path $stage 'serial-network.zip'
             $overlayFiles = Join-Path $stage 'serial-network'
-            Download-X16File 'https://github.com/oodler577/x16-emulator/releases/download/serial-network-v0.2.0/x16emu-serial-network-windows-x86_64.zip' $overlayZip 120
+            Download-X16File 'https://github.com/oodler577/x16-emulator/releases/download/serial-network-v0.2.1/x16emu-serial-network-windows-x86_64.zip' $overlayZip 120
             $step = 'Serial/Network overlay verification'
             Show-Stage "Verifying Serial/Network overlay..."
             if ((Get-FileHash -LiteralPath $overlayZip -Algorithm SHA256).Hash -ne
-                '89c8b02ed3bdfa9136630af133b10a568d804ad23d564e816656af3945a6b0a6') {
+                'dee9bde5163c26e21b9c23bd88e12c19409c8405475d40ab81bae9a51f8e3f03') {
                 throw 'The Serial/Network ZIP did not match the published checksum.'
             }
             $step = 'Serial/Network overlay extraction'
@@ -109,6 +109,17 @@ function Install-X16Release($Release, [string]$Destination, [bool]$Overwrite, [b
             if (!(Test-Path -LiteralPath (Join-Path $overlayFiles 'x16emu.exe') -PathType Leaf) -or
                 !(Test-Path -LiteralPath (Join-Path $exes[0].DirectoryName 'rom.bin') -PathType Leaf)) {
                 throw 'The overlay must contain x16emu.exe and the R49 base must contain rom.bin.'
+            }
+            $overlayExe = Get-Item -LiteralPath (Join-Path $overlayFiles 'x16emu.exe')
+            $baseRom = Join-Path $exes[0].DirectoryName 'rom.bin'
+            if ($overlayExe.Length -ne 1014736 -or
+                (Get-FileHash -LiteralPath $overlayExe.FullName -Algorithm SHA256).Hash -ne
+                '7146eeb2df7e58702984634a5b6d87ec6f08521823024e006a116d2e1fe6a84c') {
+                throw 'The Serial/Network executable did not match the 0.2.1 release.'
+            }
+            if ((Get-FileHash -LiteralPath $baseRom -Algorithm SHA256).Hash -ne
+                'b81654cc8c87ed96e3ffc7c8e7c312c9f3b7b870c7bb34de61e61eac931b819a') {
+                throw 'The base installation does not contain the expected R49 rom.bin.'
             }
             Get-ChildItem -LiteralPath $overlayFiles -Force | ForEach-Object {
                 Copy-Item -LiteralPath $_.FullName -Destination $exes[0].DirectoryName -Recurse -Force
