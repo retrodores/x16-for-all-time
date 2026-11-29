@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace CommanderX16
@@ -17,11 +18,13 @@ namespace CommanderX16
 
     internal static class PowerShell
     {
-        public static Task<Result> Execute(Request request, IProgress<string> progress = null) => Execute<Result>(request, progress);
+        public static Task<Result> Execute(Request request, IProgress<string> progress = null, CancellationToken cancellation = default) =>
+            Execute<Result>(request, progress, cancellation);
 
-        public static Task<T> Execute<T>(Request request, IProgress<string> progress = null) => Task.Run(() => Run<T>(request, progress));
+        public static Task<T> Execute<T>(Request request, IProgress<string> progress = null, CancellationToken cancellation = default) =>
+            Task.Run(() => Run<T>(request, progress, cancellation), cancellation);
 
-        private static T Run<T>(Request request, IProgress<string> progress)
+        private static T Run<T>(Request request, IProgress<string> progress, CancellationToken cancellation)
         {
             string script = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "X16.ps1");
             string shell = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
@@ -45,7 +48,14 @@ namespace CommanderX16
                     RedirectStandardError = true,
                     RedirectStandardOutput = true
                 };
+                cancellation.ThrowIfCancellationRequested();
                 using (Process process = Process.Start(start))
+                using (cancellation.Register(() =>
+                {
+                    try { process.Kill(); }
+                    catch (InvalidOperationException) { }
+                    catch (System.ComponentModel.Win32Exception) { }
+                }))
                 {
                     const string prefix = "X16-STAGE:";
                     process.OutputDataReceived += (sender, args) =>
@@ -56,6 +66,7 @@ namespace CommanderX16
                     process.BeginOutputReadLine();
                     Task<string> errors = process.StandardError.ReadToEndAsync();
                     process.WaitForExit(-1);
+                    cancellation.ThrowIfCancellationRequested();
                     if (process.ExitCode == 3 && (request.Action == "Download" || request.Action == "SdCardArchive"))
                         throw new DownloadForbiddenException(request.Url);
                     if (process.ExitCode != 0)

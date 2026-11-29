@@ -7,6 +7,7 @@ using System.Runtime.Serialization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace CommanderX16
@@ -17,9 +18,9 @@ namespace CommanderX16
         [DataMember(Name = "schema_version")] public int SchemaVersion { get; set; }
         [DataMember(Name = "programs")] public CatalogProgram[] Programs { get; set; }
 
-        public static async Task<CatalogProgram[]> Fetch()
+        public static async Task<CatalogProgram[]> Fetch(CancellationToken cancellation = default)
         {
-            var catalog = await PowerShell.Execute<Catalog>(new Request { Action = "Catalog" });
+            var catalog = await PowerShell.Execute<Catalog>(new Request { Action = "Catalog" }, cancellation: cancellation);
             if (catalog?.SchemaVersion != 1 || catalog.Programs == null)
                 throw new IOException("Expected X16 Files catalog schema version 1.");
             var ids = new HashSet<string>(StringComparer.Ordinal);
@@ -35,7 +36,8 @@ namespace CommanderX16
             uri.Host.Length != 0 && uri.UserInfo.Length == 0;
 
         public static async Task<string> Download(CatalogProgram program, CatalogPackage package, IProgress<string> progress,
-            Func<string[], string> choosePrg, Action<string> selectedEntry = null)
+            Func<string[], string> choosePrg, Action<string> selectedEntry = null,
+            CancellationToken cancellation = default, Action<string> preparedDirectory = null)
         {
             if (package?.Supported != true)
                 throw new IOException("This program has no supported package.");
@@ -54,17 +56,20 @@ namespace CommanderX16
                 var relative = archive ? package.Prg : DirectFileName(package.Url);
                 var download = archive ? Path.Combine(stage, "package.zip") : Path.Combine(files, relative);
                 progress.Report("Downloading " + program + "…");
-                await PowerShell.Execute(new Request { Action = "Download", Url = package.Url, Destination = download });
+                await PowerShell.Execute(new Request { Action = "Download", Url = package.Url, Destination = download }, cancellation: cancellation);
                 if (archive)
                 {
                     progress.Report("Extracting " + program + "…");
-                    var candidates = await Task.Run(() => ExtractCandidates(download, files, relative));
+                    var candidates = await Task.Run(() => ExtractCandidates(download, files, relative, cancellation: cancellation));
+                    cancellation.ThrowIfCancellationRequested();
                     relative = candidates.Length == 1 ? candidates[0] : choosePrg(candidates);
                     if (relative == null) return null;
                 }
 
+                cancellation.ThrowIfCancellationRequested();
                 var destination = Path.Combine(parent, instance);
                 Directory.Move(files, destination);
+                preparedDirectory?.Invoke(destination);
                 selectedEntry?.Invoke(relative.Replace('\\', '/'));
                 return Path.Combine(destination, relative);
             }
@@ -82,9 +87,9 @@ namespace CommanderX16
         }
 
         internal static string[] ExtractCandidates(string archivePath, string directory, string entryPoint,
-            bool includeBasic = false)
+            bool includeBasic = false, CancellationToken cancellation = default)
         {
-            var candidates = ExtractArchive(archivePath, directory)
+            var candidates = ExtractArchive(archivePath, directory, cancellation: cancellation)
                 .Where(path => string.IsNullOrEmpty(entryPoint)
                     ? includeBasic ? Launch.IsProgramFile(path) :
                         string.Equals(Path.GetExtension(path), ".prg", StringComparison.OrdinalIgnoreCase)
@@ -105,7 +110,8 @@ namespace CommanderX16
             catch (UnauthorizedAccessException) { }
         }
 
-        internal static List<string> ExtractArchive(string archivePath, string directory, string prefix = "")
+        internal static List<string> ExtractArchive(string archivePath, string directory, string prefix = "",
+            CancellationToken cancellation = default)
         {
             var root = Path.GetFullPath(directory) + Path.DirectorySeparatorChar;
             var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -114,6 +120,7 @@ namespace CommanderX16
             {
                 foreach (var entry in archive.Entries)
                 {
+                    cancellation.ThrowIfCancellationRequested();
                     string name = entry.FullName.Replace('\\', '/');
                     if (!name.StartsWith(prefix, StringComparison.Ordinal) || name.Length == prefix.Length) continue;
                     name = name.Substring(prefix.Length);
@@ -139,12 +146,26 @@ namespace CommanderX16
                     else
                     {
                         Directory.CreateDirectory(Path.GetDirectoryName(path));
-                        entry.ExtractToFile(path);
+                        ExtractFile(entry, path, cancellation);
                         files.Add(relative);
                     }
                 }
             }
             return files;
+        }
+
+        private static void ExtractFile(ZipArchiveEntry entry, string path, CancellationToken cancellation)
+        {
+            if (!cancellation.CanBeCanceled)
+            {
+                entry.ExtractToFile(path);
+                return;
+            }
+
+            using (var source = entry.Open())
+            using (var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write))
+                source.CopyToAsync(output, 81920, cancellation).GetAwaiter().GetResult();
+            File.SetLastWriteTime(path, entry.LastWriteTime.DateTime);
         }
 
         private static readonly Regex DeviceName = new Regex(

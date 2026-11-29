@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
@@ -24,6 +25,9 @@ namespace CommanderX16
         private readonly ProgressBar catalogActivity = BrowserActivity();
         private CatalogProgram[] catalogPrograms;
         private bool catalogBusy;
+        private const string CatalogListing = "x16-files";
+        private readonly Button cancelCatalog = Button("Cancel");
+        private CancellationTokenSource catalogCancellation;
 
         private static TextBox BrowserDetails() => new TextBox
         {
@@ -98,14 +102,24 @@ namespace CommanderX16
             }));
             correction.Enabled = false;
             catalogTree.AfterSelect += (sender, args) => correction.Enabled = catalogTree.SelectedNode?.Tag is CatalogProgram;
-            AddRow(body, Flow(openProject, installProgram, downloadProgram, correction, catalogActivity));
+            AddRow(body, Flow(openProject, installProgram, downloadProgram, correction, catalogActivity, cancelCatalog));
+            cancelCatalog.Visible = false;
+            cancelCatalog.Click += (sender, args) => CancelDownload(cancelCatalog, catalogCancellation);
             AddRow(body, catalogStatus);
             WrapText(catalogStatus, body);
             UpdateCatalogSelection();
 
             tabs.SelectedIndexChanged += async (sender, args) =>
             {
-                if (tabs.SelectedTab == page && catalogPrograms == null) await LoadCatalog();
+                if (tabs.SelectedTab != page || catalogPrograms != null || catalogBusy) return;
+                var cached = CatalogCache<CatalogProgram[]>.Load(CatalogListing);
+                if (cached?.Listing == null) await LoadCatalog();
+                else
+                {
+                    catalogPrograms = cached.Listing;
+                    ShowCatalogPrograms();
+                    catalogStatus.Text = cached.SavedStatus;
+                }
             };
             refreshCatalog.Click += async (sender, args) => await LoadCatalog();
             catalogSearch.TextChanged += (sender, args) => ShowCatalogPrograms();
@@ -133,10 +147,13 @@ namespace CommanderX16
             SetCatalogBusy(true, "Loading X16 Files catalog…");
             try
             {
-                catalogPrograms = await Catalog.Fetch();
+                var listing = await Catalog.Fetch(catalogCancellation.Token);
+                catalogCancellation.Token.ThrowIfCancellationRequested();
+                catalogPrograms = listing;
                 ShowCatalogPrograms();
-                catalogStatus.Text = "";
+                catalogStatus.Text = CatalogCache<CatalogProgram[]>.Save(CatalogListing, catalogPrograms);
             }
+            catch (OperationCanceledException) { catalogStatus.Text = "Refresh canceled"; }
             catch (Exception error)
             {
                 catalogStatus.Text = catalogPrograms == null
@@ -222,10 +239,30 @@ namespace CommanderX16
         private void SetCatalogBusy(bool busy, string message = null)
         {
             catalogBusy = busy;
+            SetDownloadBusy(cancelCatalog, ref catalogCancellation, busy);
             catalogActivity.Visible = busy;
             refreshCatalog.Enabled = catalogSearch.Enabled = downloadableOnly.Enabled = catalogTree.Enabled = !busy;
             if (message != null) catalogStatus.Text = message;
             UpdateCatalogSelection();
+        }
+
+        private static void SetDownloadBusy(Button cancel, ref CancellationTokenSource operation, bool busy)
+        {
+            if (busy) operation = new CancellationTokenSource();
+            else
+            {
+                operation?.Dispose();
+                operation = null;
+            }
+            cancel.Visible = cancel.Enabled = busy;
+            cancel.Text = "Cancel";
+        }
+
+        private static void CancelDownload(Button cancel, CancellationTokenSource operation)
+        {
+            cancel.Enabled = false;
+            cancel.Text = "Canceling…";
+            operation?.Cancel();
         }
 
         private CatalogPackage SelectCatalogDownload(CatalogProgram program)
@@ -249,11 +286,14 @@ namespace CommanderX16
             var package = SelectCatalogDownload(program);
             if (package == null) return null;
             SetCatalogBusy(true, "Preparing installation…");
+            string prepared = null;
             try
             {
                 string entryPoint = null;
                 var path = await Catalog.Download(program, package,
-                    new Progress<string>(message => catalogStatus.Text = message), SelectCatalogPrg, value => entryPoint = value);
+                    new Progress<string>(message => catalogStatus.Text = message), SelectCatalogPrg, value => entryPoint = value,
+                    catalogCancellation.Token, directory => prepared = directory);
+                catalogCancellation.Token.ThrowIfCancellationRequested();
                 if (path == null)
                 {
                     catalogStatus.Text = "Download canceled";
@@ -284,8 +324,14 @@ namespace CommanderX16
                     };
                     id = entry.Id;
                 });
+                prepared = null;
                 catalogStatus.Text = "Installed " + program + " and added it to Favorites.";
                 return id;
+            }
+            catch (OperationCanceledException)
+            {
+                catalogStatus.Text = "Installation canceled";
+                return null;
             }
             catch (DownloadForbiddenException error)
             {
@@ -298,7 +344,11 @@ namespace CommanderX16
                 LauncherDialogs.Message(this, error.Message, "Install to Favorites");
                 return null;
             }
-            finally { SetCatalogBusy(false); }
+            finally
+            {
+                Catalog.DiscardExtraction(prepared);
+                SetCatalogBusy(false);
+            }
         }
 
         private void ShowForbiddenDownload(DownloadForbiddenException error, Label status)
@@ -316,19 +366,21 @@ namespace CommanderX16
             if (catalogBusy || launching || (program?.Downloads.Length ?? 0) == 0) return;
             var installedId = store.Data.Programs.FirstOrDefault(entry => entry.CatalogId == program.Id)?.Id;
             var origin = new RunHistoryEntry { Name = program.ToString(), Mode = "Run once", CatalogId = program.Id };
-            await LaunchFromBrowser(async progress =>
+            await LaunchFromBrowser(async (progress, cancellation, ownFolder) =>
             {
                 var package = SelectCatalogDownload(program);
                 if (package == null) return (null, null);
                 origin.Package = package;
-                var path = await Catalog.Download(program, package, progress, SelectCatalogPrg, value => origin.EntryPoint = value);
+                var path = await Catalog.Download(program, package, progress, SelectCatalogPrg, value => origin.EntryPoint = value,
+                    cancellation, ownFolder);
                 return (path, null);
-            }, SetCatalogBusy, catalogStatus, installedId, origin);
+            }, SetCatalogBusy, catalogStatus, installedId, origin, cancelCatalog, () => catalogCancellation.Token);
         }
 
         private async Task LaunchFromBrowser(
-            Func<IProgress<string>, Task<(string Path, string Root)>> getProgram,
-            Action<bool, string> setBusy, Label status, string installedId, RunHistoryEntry origin)
+            Func<IProgress<string>, CancellationToken, Action<string>, Task<(string Path, string Root)>> getProgram,
+            Action<bool, string> setBusy, Label status, string installedId, RunHistoryEntry origin,
+            Button cancel, Func<CancellationToken> getCancellation)
         {
             var installed = store.Data.Programs.FirstOrDefault(entry => entry.Id == installedId);
             if (store.Data.ResolveLaunch(installed, out _) == null)
@@ -339,11 +391,16 @@ namespace CommanderX16
 
             launching = true;
             RefreshPreview();
-            setBusy(true, "Preparing download…");
+            setBusy(true, "Preparing program…");
             Request request = null;
+            string prepared = null;
             try
             {
-                var program = await getProgram(new Progress<string>(message => status.Text = message));
+                var cancellation = getCancellation();
+                var program = await getProgram(new Progress<string>(message => status.Text = message),
+                    cancellation, directory => prepared = directory);
+                cancellation.ThrowIfCancellationRequested();
+                cancel.Visible = false;
                 if (program.Path == null)
                 {
                     status.Text = "Download canceled";
@@ -361,10 +418,12 @@ namespace CommanderX16
                 origin.KitRoot = program.Root;
                 if (origin.KitPath != null && program.Root != null)
                     origin.EntryPoint = RunHistoryEntry.RelativeEntry(program.Root, program.Path);
+                prepared = null; // The emulator may write to this folder as soon as it starts.
                 await StartPreparedProgram(request, message => status.Text = message,
                     entry: origin.WithSettings(emulator, options));
                 RememberRunOnce(emulator, options, status);
             }
+            catch (OperationCanceledException) { status.Text = "Download canceled"; }
             catch (DownloadForbiddenException error)
             {
                 ShowForbiddenDownload(error, status);
@@ -379,6 +438,7 @@ namespace CommanderX16
             finally
             {
                 launching = false;
+                Catalog.DiscardExtraction(prepared);
                 setBusy(false, null);
                 RefreshPreview();
             }

@@ -6,6 +6,7 @@ using System.Linq;
 using System.IO;
 using System.Text.RegularExpressions;
 using System.Runtime.Serialization;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
@@ -28,6 +29,9 @@ namespace CommanderX16
         private KitItem[] kitItems;
         private string kitRevision;
         private bool loadingKit;
+        private const string KitListing = "sd-card-kit";
+        private readonly Button cancelKit = Button("Cancel");
+        private CancellationTokenSource kitCancellation;
 
         private void BuildKitPage(TabPage page, TabControl tabs, TabPage start)
         {
@@ -38,7 +42,9 @@ namespace CommanderX16
             AddRow(body, BrowserTreeActions(kitTree, downloadable, kitCount));
             AddRow(body, kitTree, SizeType.Percent, 100);
             AddRow(body, kitDetails, SizeType.Absolute, 112);
-            AddRow(body, Flow(openKit, installKitItem, launchKitItem, kitActivity));
+            AddRow(body, Flow(openKit, installKitItem, launchKitItem, kitActivity, cancelKit));
+            cancelKit.Visible = false;
+            cancelKit.Click += (sender, args) => CancelDownload(cancelKit, kitCancellation);
             AddRow(body, kitStatus);
             WrapText(kitStatus, body);
             refreshKit.Click += async (sender, args) => await LoadKit();
@@ -57,7 +63,12 @@ namespace CommanderX16
                     Name = Path.GetFileNameWithoutExtension(item.Path), Mode = "Run once",
                     KitPath = item.Path, KitRevision = kitRevision
                 };
-                await LaunchFromBrowser(progress => GetKitProgram(item, origin.KitRevision), SetKitBusy, kitStatus, installedId, origin);
+                await LaunchFromBrowser(async (progress, cancellation, ownFolder) =>
+                {
+                    var program = await GetKitProgram(item, origin.KitRevision, cancellation: cancellation);
+                    if (item.IsZip && program.Path != null) ownFolder(program.Root);
+                    return program;
+                }, SetKitBusy, kitStatus, installedId, origin, cancelKit, () => kitCancellation.Token);
             };
             kitTree.NodeMouseDoubleClick += (sender, args) =>
             {
@@ -68,7 +79,14 @@ namespace CommanderX16
             UpdateKitSelection();
             tabs.SelectedIndexChanged += async (sender, args) =>
             {
-                if (tabs.SelectedTab == page && kitItems == null) await LoadKit();
+                if (tabs.SelectedTab != page || kitItems != null || loadingKit) return;
+                var cached = CatalogCache<KitSnapshot>.Load(KitListing);
+                if (!IsUsableKit(cached?.Listing)) await LoadKit();
+                else
+                {
+                    ApplyKitListing(cached.Listing);
+                    kitStatus.Text = cached.SavedStatus;
+                }
             };
         }
 
@@ -78,16 +96,15 @@ namespace CommanderX16
             SetKitBusy(true, "Loading the SD Card Kit…");
             try
             {
-                var snapshot = await PowerShell.Execute<KitSnapshot>(new Request { Action = "SdCardTree" });
-                if (snapshot?.Tree == null || snapshot.Truncated ||
-                    !Regex.IsMatch(snapshot.Revision ?? "", @"\A[0-9a-f]{40}\z"))
+                var snapshot = await PowerShell.Execute<KitSnapshot>(new Request { Action = "SdCardTree" },
+                    cancellation: kitCancellation.Token);
+                kitCancellation.Token.ThrowIfCancellationRequested();
+                if (!IsUsableKit(snapshot))
                     throw new InvalidOperationException("GitHub returned an incomplete file tree.");
-                kitItems = snapshot.Tree.Where(item => item.Path?.StartsWith(KitRoot + "/", StringComparison.Ordinal) == true &&
-                    item.CanInstall).ToArray();
-                kitRevision = snapshot.Revision;
-                ShowKitItems();
-                kitStatus.Text = "";
+                ApplyKitListing(snapshot);
+                kitStatus.Text = CatalogCache<KitSnapshot>.Save(KitListing, snapshot);
             }
+            catch (OperationCanceledException) { kitStatus.Text = "Refresh canceled"; }
             catch (Exception error)
             {
                 kitStatus.Text = kitItems == null ? "SD Card Kit unavailable. Try refreshing again." :
@@ -95,6 +112,18 @@ namespace CommanderX16
                 if (kitItems == null) kitDetails.Text = error.Message;
             }
             finally { SetKitBusy(false, null); }
+        }
+
+        private static bool IsUsableKit(KitSnapshot snapshot) =>
+            snapshot?.Tree != null && !snapshot.Truncated &&
+            Regex.IsMatch(snapshot.Revision ?? "", @"\A[0-9a-f]{40}\z");
+
+        private void ApplyKitListing(KitSnapshot snapshot)
+        {
+            kitItems = snapshot.Tree.Where(item => item?.Path?.StartsWith(KitRoot + "/", StringComparison.Ordinal) == true &&
+                item.CanInstall).ToArray();
+            kitRevision = snapshot.Revision;
+            ShowKitItems();
         }
 
         private void ShowKitItems()
@@ -134,6 +163,7 @@ namespace CommanderX16
         private void SetKitBusy(bool busy, string message)
         {
             loadingKit = busy;
+            SetDownloadBusy(cancelKit, ref kitCancellation, busy);
             kitActivity.Visible = busy;
             refreshKit.Enabled = kitSearch.Enabled = kitTree.Enabled = !busy;
             if (message != null) kitStatus.Text = message;
@@ -149,9 +179,15 @@ namespace CommanderX16
             installKitItem.Visible = launchKitItem.Visible = supported;
             installKitItem.Text = supported && store.Data.Programs.Any(entry => entry.SdKitSource == item.Path)
                 ? "Reinstall to Favorites" : "Install to Favorites";
+            var snapshotFolder = kitRevision == null ? null : KitSnapshotFolder(kitRevision);
+            bool local = supported && File.Exists(KitProgramPath(snapshotFolder, item));
+            launchKitItem.Text = local ? "Run once…" : RunDownloadLabel;
             if (kitItems != null)
                 kitDetails.Text = supported ? kitTree.SelectedNode.Text + Environment.NewLine +
-                    item.Path.Substring(KitRoot.Length + 1) :
+                    item.Path.Substring(KitRoot.Length + 1) + Environment.NewLine +
+                    (local ? "Available on this computer." : Directory.Exists(snapshotFolder)
+                        ? "This file needs a download."
+                        : "First use downloads the full SD Card Kit for this revision. Later runs can use the local copy.") :
                     kitTree.SelectedNode?.Name.Substring(KitRoot.Length + 1) ?? "No matching programs.";
         }
 
@@ -163,13 +199,14 @@ namespace CommanderX16
             SetKitBusy(true, "Preparing installation…");
             try
             {
-                var (path, root) = await GetKitProgram(item);
+                var (path, root) = await GetKitProgram(item, cancellation: kitCancellation.Token);
+                if (item.IsZip) extracted = root;
+                kitCancellation.Token.ThrowIfCancellationRequested();
                 if (path == null)
                 {
                     kitStatus.Text = "Installation canceled.";
                     return null;
                 }
-                if (item.IsZip) extracted = root;
                 kitStatus.Text = "Adding program to Favorites…";
                 string id = null;
                 store.Save(data =>
@@ -202,6 +239,11 @@ namespace CommanderX16
                 kitStatus.Text = "Installed " + Path.GetFileNameWithoutExtension(path) + " and added it to Favorites.";
                 return id;
             }
+            catch (OperationCanceledException)
+            {
+                kitStatus.Text = "Installation canceled.";
+                return null;
+            }
             catch (DownloadForbiddenException error)
             {
                 ShowForbiddenDownload(error, kitStatus);
@@ -216,25 +258,26 @@ namespace CommanderX16
             finally
             {
                 SetKitBusy(false, null);
-                if (extracted != null && Directory.Exists(extracted)) Directory.Delete(extracted, true);
+                Catalog.DiscardExtraction(extracted);
             }
         }
 
         private async Task<(string Path, string Root)> GetKitProgram(KitItem item, string revision = null,
-            string entryPoint = null, Label progress = null)
+            string entryPoint = null, Label progress = null, CancellationToken cancellation = default)
         {
             revision = revision ?? kitRevision;
             progress = progress ?? kitStatus;
-            var root = await EnsureKitSnapshot(revision, progress);
-            var path = Path.Combine(root, item.Path.Substring(KitRoot.Length + 1).Replace('/', Path.DirectorySeparatorChar));
-            if (!File.Exists(path)) await RestoreKitFile(item, path, revision, progress);
+            var root = await EnsureKitSnapshot(revision, progress, cancellation);
+            var path = KitProgramPath(root, item);
+            if (!File.Exists(path)) await RestoreKitFile(item, path, revision, progress, cancellation);
             if (!item.IsZip) return (path, root);
 
             progress.Text = "Extracting program ZIP…";
             var extracted = Path.Combine(SettingsStore.Home, "SdCardKit", "Packages", Guid.NewGuid().ToString("N"));
             try
             {
-                string[] choices = await Task.Run(() => Catalog.ExtractCandidates(path, extracted, entryPoint, includeBasic: true));
+                string[] choices = await Task.Run(() => Catalog.ExtractCandidates(path, extracted, entryPoint, includeBasic: true, cancellation: cancellation));
+                cancellation.ThrowIfCancellationRequested();
                 int selected = choices.Length == 1 ? 0 : LauncherDialogs.SelectItem(this, "Choose the startup program", choices);
                 if (selected < 0) return (null, null);
                 root = extracted;
@@ -243,11 +286,11 @@ namespace CommanderX16
             }
             finally
             {
-                if (extracted != null && Directory.Exists(extracted)) Directory.Delete(extracted, true);
+                Catalog.DiscardExtraction(extracted);
             }
         }
 
-        private async Task RestoreKitFile(KitItem item, string path, string revision, Label progress)
+        private async Task RestoreKitFile(KitItem item, string path, string revision, Label progress, CancellationToken cancellation)
         {
             progress.Text = "Downloading the missing program file…";
             Directory.CreateDirectory(Path.GetDirectoryName(path));
@@ -260,16 +303,23 @@ namespace CommanderX16
                     Url = "https://raw.githubusercontent.com/cx16forum/sdcard/" + revision + "/" +
                         string.Join("/", item.Path.Split('/').Select(Uri.EscapeDataString)),
                     Destination = temporary
-                });
-                File.Move(temporary, path);
+                }, cancellation: cancellation);
+                cancellation.ThrowIfCancellationRequested();
+                if (!File.Exists(path)) File.Move(temporary, path);
             }
             finally { if (File.Exists(temporary)) File.Delete(temporary); }
         }
 
-        private async Task<string> EnsureKitSnapshot(string revision, Label progress)
+        private static string KitSnapshotFolder(string revision) =>
+            Path.Combine(SettingsStore.Home, "SdCardKit", revision);
+
+        private static string KitProgramPath(string root, KitItem item) =>
+            Path.Combine(root, item.Path.Substring(KitRoot.Length + 1).Replace('/', Path.DirectorySeparatorChar));
+
+        private async Task<string> EnsureKitSnapshot(string revision, Label progress, CancellationToken cancellation)
         {
             var parent = Path.Combine(SettingsStore.Home, "SdCardKit");
-            var destination = Path.Combine(parent, revision);
+            var destination = KitSnapshotFolder(revision);
             if (Directory.Exists(destination))
             {
                 progress.Text = "Preparing program from the installed kit…";
@@ -282,22 +332,23 @@ namespace CommanderX16
             Directory.CreateDirectory(stage);
             try
             {
-                progress.Text = "Downloading the SD Card Kit for this revision…";
+                progress.Text = "Downloading the full SD Card Kit for this revision…";
                 await PowerShell.Execute(new Request
                 {
                     Action = "SdCardArchive",
                     Url = "https://codeload.github.com/cx16forum/sdcard/zip/" + revision,
                     Destination = archive
-                });
+                }, cancellation: cancellation);
 
                 progress.Text = "Extracting the SD Card Kit…";
-                var extracted = await Task.Run(() => Catalog.ExtractArchive(archive, files, "sdcard-" + revision + "/" + KitRoot + "/"));
+                var extracted = await Task.Run(() => Catalog.ExtractArchive(archive, files, "sdcard-" + revision + "/" + KitRoot + "/", cancellation));
+                cancellation.ThrowIfCancellationRequested();
                 if (extracted.Count == 0)
                     throw new IOException("The archive does not contain the SD Card Kit.");
-                Directory.Move(files, destination);
+                if (!Directory.Exists(destination)) Directory.Move(files, destination);
                 return destination;
             }
-            finally { Directory.Delete(stage, true); }
+            finally { Catalog.DiscardExtraction(stage); }
         }
 
         private static IEnumerable<TreeNode> ExpandedKitNodes(TreeNode node)

@@ -42,6 +42,9 @@ namespace CommanderX16
         private readonly Label launchConfiguration = new Label { AutoSize = true };
         private readonly Button duplicate = Button("Duplicate entry…"),
             removeProgram = Button("Delete files…");
+        private readonly Button unlinkFavorites = Button("Remove from Favorites");
+        private readonly Button undoUnlink = Button("Undo removal");
+        private (ProgramEntry Entry, int Index)[] removedFavorites;
         private readonly Button browsePrograms = Button("Browse X16 Files");
         private readonly Label selectionStatus = new Label { AutoSize = true, LiveSetting = AutomationLiveSetting.Polite };
 
@@ -71,7 +74,7 @@ namespace CommanderX16
             startMenu.Font = new Font("Segoe UI", 13);
             AddRow(startBody, startMenu, SizeType.Percent, 100);
             AddRow(startBody, selectionStatus);
-            AddRow(startBody, Flow(run, editProgram, duplicate, removeProgram));
+            AddRow(startBody, Flow(run, editProgram, duplicate, unlinkFavorites, undoUnlink, removeProgram));
             gifFile.AccessibleName = "GIF output file";
             AddRow(startBody, Pair("", saveGif));
             browseGif.AccessibleName = "Browse for GIF output file";
@@ -115,6 +118,8 @@ namespace CommanderX16
             startDefaults.Click += (sender, args) => Attempt(EditStartDefaults);
             editProgram.Click += (sender, args) => Attempt(() => EditLaunchSettings(SelectedProgram));
             copy.Click += (sender, args) => Attempt(CopyPreview);
+            unlinkFavorites.Click += (sender, args) => Attempt(RemoveStartEntries);
+            undoUnlink.Click += (sender, args) => Attempt(UndoRemoveStartEntries);
             removeProgram.Click += (sender, args) => Attempt(RemoveProgram);
             duplicate.Click += (sender, args) => Attempt(DuplicateProgram);
             tabs.SelectedIndexChanged += (sender, args) =>
@@ -333,9 +338,36 @@ namespace CommanderX16
         private void RemoveStartEntries()
         {
             var ids = new HashSet<string>(startMenu.SelectedItems.Cast<ProgramEntry>().Select(entry => entry.Id));
+            if (ids.Count == 0) return;
+            var removed = store.Data.Programs.Select((entry, index) => (Entry: entry, Index: index))
+                .Where(item => ids.Contains(item.Entry.Id)).ToArray();
             store.Save(data => data.Programs.RemoveAll(entry => ids.Contains(entry.Id)));
+            removedFavorites = removed;
             RefreshPrograms();
-            launchStatus.Text = "Removed from Favorites";
+            launchStatus.Text = removed.Length == 1 ? "Removed from Favorites" : $"Removed {removed.Length} entries from Favorites";
+        }
+
+        private void UndoRemoveStartEntries()
+        {
+            if (removedFavorites == null) return;
+            var removed = removedFavorites;
+            int renamed = 0;
+            store.Save(data =>
+            {
+                foreach (var item in removed)
+                {
+                    var entry = Json.Read<ProgramEntry>(Json.Write(item.Entry));
+                    string name = data.UniqueProgramName(entry.Name);
+                    if (name != entry.Name) renamed++;
+                    entry.Name = name;
+                    data.Programs.Insert(Math.Min(item.Index, data.Programs.Count), entry);
+                }
+            });
+            removedFavorites = null;
+            search.Clear();
+            RefreshPrograms(removed[0].Entry.Id);
+            launchStatus.Text = renamed == 0 ? "Restored to Favorites" :
+                "Restored to Favorites. Renamed entries whose names were already in use.";
         }
 
         private void ShowProgramInformation()
@@ -609,7 +641,9 @@ namespace CommanderX16
             launchConfiguration.Text = emulator == null ? "Command preview" :
                 (program.EmulatorId == emulator.Id ? "PRG settings" : "Favorites defaults") + " · " + emulator.Name;
             editProgram.Enabled = duplicate.Enabled = !launching && program != null;
-            removeProgram.Enabled = !launching && startMenu.SelectedItems.Count > 0;
+            unlinkFavorites.Enabled = removeProgram.Enabled = !launching && startMenu.SelectedItems.Count > 0;
+            undoUnlink.Visible = removedFavorites != null;
+            undoUnlink.Enabled = !launching && removedFavorites != null;
             copy.Enabled = false;
             if (startMenu.SelectedItems.Count > 1) preview.Text = startMenu.SelectedItems.Count + " programs selected.";
             else if (program == null) preview.Text = store.Data.Programs.Count == 0 ? "Browse X16 Files or add a local program to get started." : "No matching programs.";
