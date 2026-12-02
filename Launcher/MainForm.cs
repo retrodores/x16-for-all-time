@@ -59,13 +59,20 @@ namespace CommanderX16
                 AutoSize = true, ForeColor = Navy, Margin = Padding.Empty
             };
             var header = Table();
-            header.ColumnCount = 2;
+            header.ColumnCount = 3;
             header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             header.Controls.Add(title, 0, 0);
             var about = Button("&About…", () => Attempt(ShowAbout));
-            about.Anchor = AnchorStyles.Right;
-            header.Controls.Add(about, 1, 0);
+            var folders = Button("Run folders…");
+            var folderMenu = new ContextMenuStrip();
+            folderMenu.Items.Add("Open run folders", null, (sender, args) => Attempt(OpenRunFolders));
+            folderMenu.Items.Add("Choose location…", null, (sender, args) => Attempt(ChooseRunFolders));
+            folders.Click += (sender, args) => folderMenu.Show(folders, new Point(0, folders.Height));
+            folders.Disposed += (sender, args) => folderMenu.Dispose();
+            header.Controls.Add(folders, 1, 0);
+            header.Controls.Add(about, 2, 0);
             AddRow(layout, header);
             var start = new TabPage("Favorites") { Padding = new Padding(12) };
             var catalogPage = new TabPage("X16 Files") { Padding = new Padding(12) };

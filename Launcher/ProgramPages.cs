@@ -133,6 +133,8 @@ namespace CommanderX16
             var contextMenu = new ContextMenuStrip();
             var actions = new[] { run, editProgram, copy, duplicate };
             var info = new ToolStripMenuItem("Program information…", null, (sender, args) => Attempt(ShowProgramInformation));
+            var openCurrent = new ToolStripMenuItem("Open program folder", null, (sender, args) =>
+                Attempt(() => OpenRunDirectory(Path.GetDirectoryName(SelectedProgram?.Path))));
             var openPrevious = new ToolStripMenuItem("Open previous folder", null, (sender, args) =>
                 Attempt(() => Process.Start(new ProcessStartInfo(Path.GetDirectoryName(SelectedProgram.PreviousInstall.Path)) { UseShellExecute = true })));
             var revert = new ToolStripMenuItem("Revert to previous install…", null, (sender, args) => Attempt(RevertInstall));
@@ -148,7 +150,7 @@ namespace CommanderX16
                 new ToolStripMenuItem(button == editProgram ? "Edit" : button.Text, null,
                     (sender, args) => button.PerformClick())).ToArray();
             contextMenu.Items.AddRange(items);
-            contextMenu.Items.AddRange(new ToolStripItem[] { new ToolStripSeparator(), moveUp, moveDown, moveTop, moveBottom, new ToolStripSeparator(), info, openPrevious, revert, unlink, delete });
+            contextMenu.Items.AddRange(new ToolStripItem[] { new ToolStripSeparator(), moveUp, moveDown, moveTop, moveBottom, new ToolStripSeparator(), info, openCurrent, openPrevious, revert, unlink, delete });
             contextMenu.Opening += (sender, args) =>
             {
                 args.Cancel = startMenu.SelectedItem == null;
@@ -157,7 +159,7 @@ namespace CommanderX16
                 moveTop.Enabled = !launching && SelectedProgram != null && store.Data.Programs[0].Id != SelectedProgram.Id;
                 moveBottom.Enabled = !launching && SelectedProgram != null &&
                     store.Data.Programs[store.Data.Programs.Count - 1].Id != SelectedProgram.Id;
-                info.Enabled = SelectedProgram != null;
+                info.Enabled = openCurrent.Enabled = SelectedProgram != null;
                 string previousPath = SelectedProgram?.PreviousInstall?.Path;
                 openPrevious.Enabled = previousPath != null && Directory.Exists(Path.GetDirectoryName(previousPath));
                 revert.Enabled = !launching && File.Exists(previousPath);
@@ -668,10 +670,15 @@ namespace CommanderX16
             var emulator = store.Data.ResolveLaunch(program, out var options);
             if (emulator == null) throw new InvalidOperationException(MissingLaunchSetup());
             Request request = Prepare(program, emulator, options, false);
+            CopyLaunchCommand(request);
+            launchStatus.Text = "Copied";
+        }
+
+        private static void CopyLaunchCommand(Request request)
+        {
             Clipboard.SetText("Start-Process -FilePath " + Launch.PowerShellLiteral(request.Exe) +
                 " -WorkingDirectory " + Launch.PowerShellLiteral(request.WorkingDirectory) +
                 " -ArgumentList " + Launch.PowerShellLiteral(request.Arguments));
-            launchStatus.Text = "Copied";
         }
 
         private string MissingLaunchSetup()
@@ -741,7 +748,7 @@ namespace CommanderX16
                     history.LocalArchive = Path.GetFullPath(path);
                     gifDirectory = Path.GetDirectoryName(history.LocalArchive);
                     launchStatus.Text = "Extracting ZIP…";
-                    var directory = extraction = Path.Combine(Path.GetTempPath(), "X16ForAllTime-" + Guid.NewGuid().ToString("N"));
+                    var directory = extraction = NewRunDirectory(RunFoldersRoot, Path.GetFileNameWithoutExtension(path));
                     string[] candidates = await Task.Run(() => Catalog.ExtractCandidates(path, directory, null, includeBasic: true));
                     int selected = candidates.Length == 1 ? 0 :
                         LauncherDialogs.SelectItem(this, "Choose the startup program", candidates);
@@ -761,13 +768,11 @@ namespace CommanderX16
                     return;
                 }
                 launchStatus.Text = "Starting emulator…";
-                string launchedDirectory = extraction;
-                Action cleanup = launchedDirectory == null ? (Action)null : () => Catalog.DiscardExtraction(launchedDirectory);
                 history.Name = Path.GetFileNameWithoutExtension(path);
                 history.Path = path;
-                await StartPreparedProgram(request, message => launchStatus.Text = message, cleanup,
-                    history.WithSettings(emulator, runOptions));
-                extraction = null; // The process monitor now owns the ZIP's temporary files.
+                extraction = null; // The emulator can write here as soon as it starts.
+                await StartPreparedProgram(request, message => launchStatus.Text = message,
+                    entry: history.WithSettings(emulator, runOptions));
                 RememberRunOnce(emulator, runOptions, launchStatus);
             }
             catch (Exception error)

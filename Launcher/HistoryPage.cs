@@ -27,6 +27,17 @@ namespace CommanderX16
         [DataMember(EmitDefaultValue = false)] public string KitRoot;
         [DataMember(EmitDefaultValue = false)] public string LocalArchive;
 
+        [DataMember(EmitDefaultValue = false)] public string Id;
+        [DataMember(EmitDefaultValue = false)] public string RestoredPath;
+        [DataMember(EmitDefaultValue = false)] public string RestoredKitRoot;
+        [DataMember(EmitDefaultValue = false)] public Request RestoredCommand;
+
+        public Request EffectiveCommand => RestoredCommand != null && (File.Exists(RestoredPath) || !File.Exists(Path))
+            ? RestoredCommand : Command;
+        public bool MatchesRun(RunHistoryEntry other) => Id != null ? Id == other.Id :
+            Started.Ticks / TimeSpan.TicksPerMillisecond == other.Started.Ticks / TimeSpan.TicksPerMillisecond &&
+            Path == other.Path && Name == other.Name && Command?.Arguments == other.Command?.Arguments;
+
         public string Source => CatalogId != null ? "X16 Files" : KitPath != null ? "SD Card Kit" : "Local";
         public bool CanDownload => CatalogId != null || KitPath != null;
 
@@ -84,10 +95,54 @@ namespace CommanderX16
             historyList.ItemActivate += async (sender, args) => await ReplayHistory(SelectedHistory);
             replayHistory.Click += async (sender, args) => await ReplayHistory(SelectedHistory);
             pages.SelectedIndexChanged += (sender, args) => { if (pages.SelectedTab == page) RefreshHistory(); };
+            BuildHistoryContextMenu();
             UpdateHistorySelection();
         }
 
-        private void RefreshHistory()
+        private void BuildHistoryContextMenu()
+        {
+            var menu = new ContextMenuStrip();
+            var replay = menu.Items.Add("Run again", null, async (sender, args) => await ReplayHistory(SelectedHistory));
+            var openRun = menu.Items.Add("Open run folder", null, (sender, args) =>
+                Attempt(() => OpenRunDirectory(SelectedHistory.EffectiveCommand.WorkingDirectory)));
+            var openHost = menu.Items.Add("Open host filesystem folder", null, (sender, args) =>
+                Attempt(() => OpenRunDirectory(HistoryHostFolder(SelectedHistory.EffectiveCommand))));
+            var copyCommand = menu.Items.Add("Copy launch command", null, (sender, args) =>
+                Attempt(() => CopyLaunchCommand(SelectedHistory.EffectiveCommand)));
+            menu.Opening += (sender, args) =>
+            {
+                var entry = SelectedHistory;
+                args.Cancel = entry == null;
+                replay.Enabled = entry != null && !launching;
+                openRun.Enabled = copyCommand.Enabled = entry?.EffectiveCommand != null;
+                openHost.Visible = HistoryHostFolder(entry?.EffectiveCommand) != null;
+            };
+            historyList.MouseDown += (sender, args) =>
+            {
+                if (args.Button != MouseButtons.Right) return;
+                var row = historyList.GetItemAt(args.X, args.Y);
+                if (row == null) historyList.SelectedItems.Clear();
+                else { row.Selected = true; row.Focused = true; }
+            };
+            historyList.ContextMenuStrip = menu;
+            historyList.Disposed += (sender, args) => menu.Dispose();
+        }
+
+        private static string HistoryHostFolder(Request command)
+        {
+            var path = Launch.OptionValue(command?.Arguments, "-fsroot");
+            if (string.IsNullOrWhiteSpace(path) || string.IsNullOrWhiteSpace(command?.WorkingDirectory)) return null;
+            try
+            {
+                string folder = System.IO.Path.GetFullPath(System.IO.Path.Combine(command.WorkingDirectory, path));
+                return Same(folder.TrimEnd('\\', '/'), command.WorkingDirectory.TrimEnd('\\', '/')) ? null : folder;
+            }
+            catch (ArgumentException) { return null; }
+            catch (NotSupportedException) { return null; }
+            catch (PathTooLongException) { return null; }
+        }
+
+        private void RefreshHistory(RunHistoryEntry selected = null)
         {
             historyList.BeginUpdate();
             try
@@ -106,7 +161,14 @@ namespace CommanderX16
                     }) { Tag = entry };
                     historyList.Items.Add(row);
                 }
-                if (historyList.Items.Count > 0) historyList.Items[0].Selected = true;
+                if (historyList.Items.Count > 0)
+                {
+                    var selection = selected == null ? null : historyList.Items.Cast<ListViewItem>()
+                        .FirstOrDefault(row => ((RunHistoryEntry)row.Tag).MatchesRun(selected));
+                    var rowToSelect = selection ?? historyList.Items[0];
+                    rowToSelect.Selected = true;
+                    rowToSelect.EnsureVisible();
+                }
             }
             finally { historyList.EndUpdate(); }
             UpdateHistorySelection();
@@ -116,12 +178,22 @@ namespace CommanderX16
         {
             var entry = SelectedHistory;
             replayHistory.Enabled = !launching && entry != null;
-            historyDetails.Text = entry != null ? CommandPreview(entry.Command) :
-                historyList.Items.Count == 0 ? "New launches will appear here." : "";
+            var command = entry?.EffectiveCommand;
+            if (command == null)
+            {
+                historyDetails.Text = historyList.Items.Count == 0 ? "New launches will appear here." : "";
+                return;
+            }
+
+            var sdImage = Launch.OptionValue(command.Arguments, "-sdcard");
+            historyDetails.Text = CommandPreview(command);
+            if (!string.IsNullOrWhiteSpace(sdImage))
+                historyDetails.AppendText(Environment.NewLine + "SD card image: " + sdImage);
         }
 
         private void RecordHistory(RunHistoryEntry entry, Request request)
         {
+            entry.Id = Guid.NewGuid().ToString("N");
             entry.Started = DateTime.UtcNow;
             entry.Command = request;
             try
@@ -139,6 +211,11 @@ namespace CommanderX16
         {
             if (launching || entry == null) return;
             var replay = entry.Copy();
+            if (File.Exists(entry.RestoredPath))
+            {
+                replay.Path = entry.RestoredPath;
+                replay.KitRoot = entry.RestoredKitRoot;
+            }
             string extraction = null;
             launching = true;
             RefreshPreview();
@@ -149,7 +226,7 @@ namespace CommanderX16
                 {
                     if (File.Exists(replay.LocalArchive))
                     {
-                        extraction = Path.Combine(Path.GetTempPath(), "X16ForAllTime-" + Guid.NewGuid().ToString("N"));
+                        extraction = NewRunDirectory(RunFoldersRoot, Path.GetFileNameWithoutExtension(replay.LocalArchive));
                         historyStatus.Text = "Extracting ZIP…";
                         var files = await Task.Run(() => Catalog.ExtractCandidates(replay.LocalArchive, extraction,
                             replay.EntryPoint, includeBasic: true));
@@ -177,10 +254,10 @@ namespace CommanderX16
                 var gifDirectory = replay.LocalArchive == null ? null : Path.GetDirectoryName(replay.LocalArchive);
                 var request = Launch.Prepare(replay.Emulator, replay.Options, replay.Path, true, replay.KitRoot, gifDirectory);
                 historyStatus.Text = "Starting emulator…";
-                string launchedDirectory = extraction;
-                Action cleanup = launchedDirectory == null ? (Action)null : () => Catalog.DiscardExtraction(launchedDirectory);
-                await StartPreparedProgram(request, message => historyStatus.Text = message, cleanup);
-                extraction = null;
+                extraction = null; // The emulator can write here as soon as it starts.
+                await StartPreparedProgram(request, message => historyStatus.Text = message);
+                if (replay.Path != entry.Path && replay.Path != entry.RestoredPath)
+                    RememberRestoredRun(entry, replay, request);
             }
             catch (DownloadForbiddenException error)
             {
@@ -197,6 +274,28 @@ namespace CommanderX16
                 launching = false;
                 RefreshPreview();
                 UpdateHistorySelection();
+            }
+        }
+
+        private void RememberRestoredRun(RunHistoryEntry original, RunHistoryEntry replay, Request command)
+        {
+            try
+            {
+                store.Save(data =>
+                {
+                    var row = data.History?.FirstOrDefault(entry => entry.MatchesRun(original));
+                    if (row == null) return;
+                    row.RestoredPath = replay.Path;
+                    row.RestoredKitRoot = replay.KitRoot;
+                    row.RestoredCommand = command;
+                    row.Package = replay.Package;
+                    row.EntryPoint = replay.EntryPoint;
+                });
+                RefreshHistory(original);
+            }
+            catch (Exception error)
+            {
+                LauncherDialogs.Message(this, error.Message, "Could not remember the restored run folder");
             }
         }
 
@@ -232,7 +331,7 @@ namespace CommanderX16
             }
             entry.Package = package;
             entry.Path = await Catalog.Download(program, package, new Progress<string>(message => historyStatus.Text = message),
-                ChooseStartup, value => entry.EntryPoint = value);
+                ChooseStartup, value => entry.EntryPoint = value, runRoot: RunFoldersRoot);
         }
     }
 }

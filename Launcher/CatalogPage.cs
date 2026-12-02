@@ -372,7 +372,7 @@ namespace CommanderX16
                 if (package == null) return (null, null);
                 origin.Package = package;
                 var path = await Catalog.Download(program, package, progress, SelectCatalogPrg, value => origin.EntryPoint = value,
-                    cancellation, ownFolder);
+                    cancellation, ownFolder, RunFoldersRoot);
                 return (path, null);
             }, SetCatalogBusy, catalogStatus, installedId, origin, cancelCatalog, () => catalogCancellation.Token);
         }

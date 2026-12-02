@@ -37,7 +37,7 @@ namespace CommanderX16
 
         public static async Task<string> Download(CatalogProgram program, CatalogPackage package, IProgress<string> progress,
             Func<string[], string> choosePrg, Action<string> selectedEntry = null,
-            CancellationToken cancellation = default, Action<string> preparedDirectory = null)
+            CancellationToken cancellation = default, Action<string> preparedDirectory = null, string runRoot = null)
         {
             if (package?.Supported != true)
                 throw new IOException("This program has no supported package.");
@@ -45,7 +45,7 @@ namespace CommanderX16
             string id;
             using (var sha = SHA256.Create())
                 id = BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(program.Id))).Replace("-", "");
-            var parent = Path.Combine(SettingsStore.Home, "Catalog", id);
+            var parent = runRoot ?? Path.Combine(SettingsStore.Home, "Catalog", id);
             var instance = Guid.NewGuid().ToString("N");
             var stage = Path.Combine(parent, "." + instance);
             var files = Path.Combine(stage, "files");
@@ -67,7 +67,8 @@ namespace CommanderX16
                 }
 
                 cancellation.ThrowIfCancellationRequested();
-                var destination = Path.Combine(parent, instance);
+                var destination = runRoot == null ? Path.Combine(parent, instance) :
+                    MainForm.NewRunDirectory(parent, program.ToString());
                 Directory.Move(files, destination);
                 preparedDirectory?.Invoke(destination);
                 selectedEntry?.Invoke(relative.Replace('\\', '/'));

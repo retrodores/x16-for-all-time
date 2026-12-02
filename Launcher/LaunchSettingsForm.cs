@@ -98,7 +98,10 @@ namespace CommanderX16
                 AddRow(body, Pair("Configuration", startDefaults));
             }
             else if (runOncePath != null)
+            {
                 AddRow(body, Pair("Program file", new TextBox { Text = runOncePath, ReadOnly = true }));
+                AddRow(body, Pair("Run folder", new TextBox { Text = Path.GetDirectoryName(runOncePath), ReadOnly = true }));
+            }
             AddRow(launchFields, Pair("Emulator", builds));
             if (!fixedBuild)
                 AddRow(launchFields, Pair(editingStartDefaults ? "Load settings" : "Prefill from profile", profiles));

@@ -273,7 +273,8 @@ namespace CommanderX16
             if (!item.IsZip) return (path, root);
 
             progress.Text = "Extracting program ZIP…";
-            var extracted = Path.Combine(SettingsStore.Home, "SdCardKit", "Packages", Guid.NewGuid().ToString("N"));
+            var extracted = NewRunDirectory(Path.Combine(RunFoldersRoot, "SD Card Kit", "Packages"),
+                Path.GetFileNameWithoutExtension(path));
             try
             {
                 string[] choices = await Task.Run(() => Catalog.ExtractCandidates(path, extracted, entryPoint, includeBasic: true, cancellation: cancellation));
@@ -310,16 +311,16 @@ namespace CommanderX16
             finally { if (File.Exists(temporary)) File.Delete(temporary); }
         }
 
-        private static string KitSnapshotFolder(string revision) =>
-            Path.Combine(SettingsStore.Home, "SdCardKit", revision);
+        private string KitSnapshotFolder(string revision) =>
+            Path.Combine(RunFoldersRoot, "SD Card Kit", revision);
 
         private static string KitProgramPath(string root, KitItem item) =>
             Path.Combine(root, item.Path.Substring(KitRoot.Length + 1).Replace('/', Path.DirectorySeparatorChar));
 
         private async Task<string> EnsureKitSnapshot(string revision, Label progress, CancellationToken cancellation)
         {
-            var parent = Path.Combine(SettingsStore.Home, "SdCardKit");
             var destination = KitSnapshotFolder(revision);
+            var parent = Path.GetDirectoryName(destination);
             if (Directory.Exists(destination))
             {
                 progress.Text = "Preparing program from the installed kit…";
