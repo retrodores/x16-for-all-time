@@ -176,9 +176,15 @@ jobs:
               $kitConstructor = $kitType.GetConstructor([type[]] @([string]))
               $kit = $kitConstructor.Invoke([object[]] @([string] $installedKit))
               $exportFiles = $kitType.GetMethod('ReadExportFiles', 36).Invoke($kit, $null)
-              $kitType.GetMethod('CopyTo', 40).Invoke($null, [object[]] @($exportRoot, $exportFiles))
+              $copyArgs = [object[]]::new(2)
+              $copyArgs[0] = [string] $exportRoot
+              $copyArgs[1] = $exportFiles.PSObject.BaseObject
+              $kitType.GetMethod('CopyTo', 40).Invoke($null, $copyArgs)
               $endpoint = [Net.IPEndPoint]::new([Net.IPAddress]::Parse('192.0.2.10'), $port)
-              $kitType.GetMethod('WriteFixtureConfig', 40).Invoke($null, [object[]] @($exportRoot, $endpoint))
+              $configArgs = [object[]]::new(2)
+              $configArgs[0] = [string] $exportRoot
+              $configArgs[1] = $endpoint.PSObject.BaseObject
+              $kitType.GetMethod('WriteFixtureConfig', 40).Invoke($null, $configArgs)
               if ((Get-Content (Join-Path $exportRoot 'FIXTURE.CFG') -Raw).Trim() -ne "@192.0.2.10:$port") {
                 throw 'Wrong exported hardware config.'
               }
