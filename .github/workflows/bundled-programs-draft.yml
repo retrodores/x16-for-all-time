@@ -60,5 +60,20 @@ jobs:
           '@
           $notesFile = Join-Path $env:RUNNER_TEMP 'bundled-programs-draft-notes.md'
           Set-Content -LiteralPath $notesFile -Value $notes -Encoding utf8
-          gh release create v1.0.9-bundled-programs-draft 'dist/X16ForAllTime-1.0.9-BundledPrograms-Draft-Setup.exe' --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --draft --prerelease --title 'X16 For All Time 1.0.9 — Bundled Programs Draft' --notes-file $notesFile
-          if ($LASTEXITCODE -ne 0) { throw 'Could not create the draft release.' }
+          $tag = 'v1.0.9-bundled-programs-draft'
+          $asset = 'dist/X16ForAllTime-1.0.9-BundledPrograms-Draft-Setup.exe'
+          $existing = gh release view $tag --repo $env:GITHUB_REPOSITORY --json isDraft 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            if (!(($existing | ConvertFrom-Json).isDraft)) { throw 'The release is already public.' }
+            gh release edit $tag --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --notes-file $notesFile
+            if ($LASTEXITCODE -ne 0) { throw 'Could not update the draft release.' }
+            gh release upload $tag $asset --repo $env:GITHUB_REPOSITORY --clobber
+            if ($LASTEXITCODE -ne 0) { throw 'Could not upload the draft installer.' }
+          } else {
+            gh release create $tag $asset --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --draft --prerelease --title 'X16 For All Time 1.0.9 — Bundled Programs Draft' --notes-file $notesFile
+            if ($LASTEXITCODE -ne 0) { throw 'Could not create the draft release.' }
+          }
+          $url = gh release view $tag --repo $env:GITHUB_REPOSITORY --json url --jq .url
+          if ($LASTEXITCODE -ne 0) { throw 'Could not verify the draft release.' }
+          Write-Host $url
+          Add-Content $env:GITHUB_STEP_SUMMARY "[Download the draft installer]($url)"

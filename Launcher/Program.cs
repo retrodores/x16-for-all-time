@@ -15,7 +15,7 @@ namespace CommanderX16
             Application.SetCompatibleTextRenderingDefault(false);
             try
             {
-                using (var store = new SettingsStore(SettingsStore.Home))
+                using (var store = new SettingsStore(SettingsStore.Home, migrateLegacy: false))
                 using (var icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath))
                 using (var window = new MainForm(store))
                 {

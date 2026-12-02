@@ -450,10 +450,10 @@ namespace CommanderX16
         public Settings Data { get; private set; }
         public bool IsFirstRun { get; }
 
-        public SettingsStore(string directory)
+        public SettingsStore(string directory, bool migrateLegacy = true)
         {
             string legacy = null;
-            if (MainForm.Same(directory, Home))
+            if (migrateLegacy && MainForm.Same(directory, Home))
             {
                 legacy = Path.Combine(Path.GetDirectoryName(Home), "CommanderX16ForRightNow");
                 if (!Directory.Exists(Home) && Directory.Exists(legacy))
