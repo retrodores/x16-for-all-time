@@ -27,15 +27,18 @@ jobs:
           $fixture = Get-Content $manifest -Raw | ConvertFrom-Json
           $assembly = [Reflection.Assembly]::LoadFrom($source)
           $type = $assembly.GetType('CommanderX16.GopherFixtureServer', $true)
-          $constructor = $type.GetConstructors(36)[0]
           $endpoint = $type.GetProperty('Endpoint', 36)
           $entries = [System.Collections.Concurrent.ConcurrentQueue[string]]::new()
           $callback = Add-Type -PassThru -TypeDefinition @'
           using System;
           using System.Collections.Concurrent;
+          using System.Net;
+          using System.Reflection;
           public static class SocketTestLog {
-              public static Action<string> Capture(ConcurrentQueue<string> lines) {
-                  return lines.Enqueue;
+              public static IDisposable Start(Type type, string manifest, ConcurrentQueue<string> lines, bool trace) {
+                  var constructor = type.GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic)[0];
+                  return (IDisposable)constructor.Invoke(
+                      new object[] { manifest, IPAddress.Loopback, 0, (Action<string>)lines.Enqueue, trace });
               }
           }
           '@
@@ -65,7 +68,7 @@ jobs:
             }
           }
           foreach ($trace in @($false, $true)) {
-            $server = $constructor.Invoke([object[]] @($manifest, [Net.IPAddress]::Loopback, [int]0, $callback::Capture($entries), $trace))
+            $server = $callback::Start($type, $manifest, $entries, $trace)
             try {
               $bound = $endpoint.GetValue($server)
               foreach ($selector in @('/x16net-fixture', '/menu', '/next', '/gap', '/after-gap', '/timing-fast')) {
