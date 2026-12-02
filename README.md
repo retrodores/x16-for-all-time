@@ -66,3 +66,7 @@ The installer shows progress while checking releases, downloading, verifying, ex
 ## Contributing
 
 AI agent-led contributions are preferred. Read the project guidance before starting work. [CONTRIBUTORS.md](CONTRIBUTORS.md)
+
+## Diagnostic kits
+
+The [Gopher diagnostic kit](DiagnosticKits/Gopher/README.md) includes the paired PRGs and server fixture definition.
