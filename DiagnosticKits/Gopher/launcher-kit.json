@@ -1,0 +1,13 @@
+{
+  "name": "Gopher diagnostics",
+  "export_folder": "GOPHER",
+  "emulator": "X16Emu R49 with Serial/Network overlay, Serial Card enabled, 65C02 at 8 MHz",
+  "programs": {
+    "GTIMING.PRG": "Run the 12-pass response timing and journal diagnostic.",
+    "GDIAG.PRG": "Run the Gopher diagnostic suite.",
+    "GCOMPARE.PRG": "Compare raw TCP and modem Gopher requests.",
+    "GOPHER.PRG": "Browse Gopher menus and test full and deliberately short replies."
+  },
+  "companions": ["x16net.bin"],
+  "documentation": ["START-HERE.md", "LICENSE"]
+}

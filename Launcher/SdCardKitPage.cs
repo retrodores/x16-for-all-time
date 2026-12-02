@@ -38,6 +38,7 @@ namespace CommanderX16
             var body = PageBody(page);
             kitSearch.AccessibleName = "Find a program in the SD Card Kit";
             AddRow(body, BrowserSearch(kitSearch, refreshKit));
+            AddRow(body, Flow(Button("Bundled programs…", () => Attempt(() => BundledKitsForm.Show(this)))));
             var downloadable = new CheckBox { Text = "Downloadable only", AutoSize = true, Checked = true, Enabled = false };
             AddRow(body, BrowserTreeActions(kitTree, downloadable, kitCount));
             AddRow(body, kitTree, SizeType.Percent, 100);

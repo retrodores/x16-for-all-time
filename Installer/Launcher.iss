@@ -30,6 +30,7 @@ UninstallDisplayIcon={app}\X16ForAllTime.exe
 Source: "{#BinDir}\X16ForAllTime.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#BinDir}\X16ForAllTime.exe.config"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#BinDir}\X16.ps1"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#BinDir}\DiagnosticKits\*"; DestDir: "{app}\DiagnosticKits"; Flags: ignoreversion recursesubdirs
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\X16ForAllTime.exe"

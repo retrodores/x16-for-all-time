@@ -1,0 +1,228 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Runtime.Serialization;
+using System.Runtime.Serialization.Json;
+using System.Security.Cryptography;
+using System.Windows.Forms;
+
+namespace CommanderX16
+{
+    internal sealed class BundledKitsForm : Form
+    {
+        internal static void Show(Form owner)
+        {
+            using (var form = new BundledKitsForm())
+                form.ShowDialog(owner);
+        }
+
+        private BundledKitsForm()
+        {
+            Text = "Bundled programs";
+            Font = new Font("Segoe UI", 10);
+            AutoScaleMode = AutoScaleMode.Dpi;
+            ClientSize = new Size(780, 360);
+            StartPosition = FormStartPosition.CenterParent;
+
+            var root = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "DiagnosticKits");
+            if (!Directory.Exists(root))
+                throw new DirectoryNotFoundException("The bundled programs folder is missing. Repair the launcher installation.");
+            var kits = Directory.EnumerateDirectories(root)
+                .Where(path => File.Exists(Path.Combine(path, "launcher-kit.json")))
+                .Select(path => new BundledKit(path)).OrderBy(kit => kit.Name).ToArray();
+            if (kits.Length == 0)
+                throw new InvalidDataException("No bundled programs were found. Repair the launcher installation.");
+
+            var kitPicker = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList };
+            var programPicker = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList };
+            var details = new TextBox { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical };
+            var body = MainForm.Table();
+            body.AutoSize = false;
+            body.Dock = DockStyle.Fill;
+            body.Padding = new Padding(12);
+            Controls.Add(body);
+            MainForm.AddRow(body, MainForm.Pair("Kit", kitPicker));
+            MainForm.AddRow(body, MainForm.Pair("Program", programPicker));
+            MainForm.AddRow(body, details, SizeType.Percent, 100);
+
+            BundledKit CurrentKit() => (BundledKit)kitPicker.SelectedItem;
+            var close = MainForm.Button("Close", Close);
+            CancelButton = close;
+            MainForm.AddRow(body, MainForm.Flow(
+                MainForm.Button("Open bundled files", () => Try(() => OpenFolder(CurrentKit().DirectoryPath))),
+                MainForm.Button("Copy kit to SD card or folder…", () => Try(() => CopyKit(CurrentKit()))),
+                close));
+
+            programPicker.SelectedIndexChanged += (sender, args) =>
+            {
+                if (!(programPicker.SelectedItem is string program)) return;
+                var kit = CurrentKit();
+                details.Text = program + Environment.NewLine + kit.Description(program) + Environment.NewLine + Environment.NewLine +
+                    "Companion files: " + string.Join(", ", kit.Companions) + Environment.NewLine +
+                    "Emulator: " + kit.Emulator + Environment.NewLine +
+                    "Fixture version: " + kit.FixtureVersion + Environment.NewLine +
+                    "Source commit: " + kit.SourceCommit;
+            };
+            kitPicker.SelectedIndexChanged += (sender, args) =>
+            {
+                programPicker.Items.Clear();
+                programPicker.Items.AddRange(CurrentKit().Programs.Cast<object>().ToArray());
+                programPicker.SelectedIndex = 0;
+            };
+            kitPicker.Items.AddRange(kits.Cast<object>().ToArray());
+            kitPicker.SelectedIndex = 0;
+        }
+
+        private void Try(Action action)
+        {
+            try { action(); }
+            catch (Exception error) { LauncherDialogs.Message(this, error.Message, Text); }
+        }
+
+        private static void OpenFolder(string path) =>
+            Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+
+        private void CopyKit(BundledKit kit)
+        {
+            using (var picker = new FolderBrowserDialog { Description = "Choose an SD card or a folder for the kit" })
+            {
+                if (picker.ShowDialog(this) != DialogResult.OK) return;
+                var destination = Path.Combine(picker.SelectedPath, kit.ExportFolder);
+                var files = kit.ReadExportFiles();
+                var conflicts = BundledKit.Conflicts(destination, files);
+                if (conflicts.Length != 0)
+                {
+                    var original = destination;
+                    int suffix = 2;
+                    while (Directory.Exists(destination) || File.Exists(destination))
+                        destination = Path.Combine(picker.SelectedPath, kit.ExportFolder + "-" + suffix++);
+                    if (!LauncherDialogs.Confirm(this, "These paths in " + original + " already contain different files:" +
+                        Environment.NewLine + string.Join(", ", conflicts) + Environment.NewLine + Environment.NewLine +
+                        "Copy the complete kit to " + destination + "?", "Keep existing files"))
+                        return;
+                }
+                else if (!LauncherDialogs.Confirm(this, "Copy the kit to " + destination + "?" + Environment.NewLine +
+                    string.Join(", ", files.Keys), "Copy bundled kit"))
+                    return;
+
+                BundledKit.CopyTo(destination, files);
+                if (LauncherDialogs.Confirm(this, "Kit ready in " + destination + ". Open destination?", "Copy complete"))
+                    OpenFolder(destination);
+            }
+        }
+    }
+
+    internal sealed class BundledKit
+    {
+        private readonly KitManifest manifest;
+        private readonly KitSource source;
+        public string DirectoryPath { get; }
+        public string Name => manifest.Name;
+        public string ExportFolder => manifest.ExportFolder;
+        public string Emulator => manifest.Emulator;
+        public IEnumerable<string> Programs => manifest.Programs.Keys;
+        public string[] Companions => manifest.Companions;
+        public string SourceCommit => source.Commit;
+        public int FixtureVersion => source.FixtureVersion;
+        public string Description(string program) => manifest.Programs[program];
+
+        public BundledKit(string directory)
+        {
+            DirectoryPath = directory;
+            manifest = Read<KitManifest>(Path.Combine(directory, "launcher-kit.json"));
+            source = Read<KitSource>(Path.Combine(directory, "source.json"));
+            if (manifest.Programs == null || manifest.Programs.Count == 0 || manifest.Companions == null ||
+                manifest.Documentation == null || source.Hashes == null)
+                throw new InvalidDataException("Incomplete bundled kit metadata in " + directory);
+            CheckFileName(manifest.ExportFolder);
+        }
+
+        public override string ToString() => Name;
+
+        internal Dictionary<string, byte[]> ReadExportFiles()
+        {
+            var files = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+            using (var sha = SHA256.Create())
+            {
+                foreach (var name in Programs.Concat(Companions).Concat(manifest.Documentation))
+                {
+                    CheckFileName(name);
+                    var bytes = File.ReadAllBytes(Path.Combine(DirectoryPath, name));
+                    var hash = BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "");
+                    if (!source.Hashes.TryGetValue(name, out var expected) ||
+                        !string.Equals(hash, expected, StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidDataException("Installed kit file failed verification: " + name +
+                            ". Repair the launcher installation.");
+                    files.Add(name, bytes);
+                }
+            }
+            return files;
+        }
+
+        internal static string[] Conflicts(string folder, Dictionary<string, byte[]> files)
+        {
+            if (File.Exists(folder)) return new[] { Path.GetFileName(folder) };
+            return files.Where(file =>
+            {
+                var path = Path.Combine(folder, file.Key);
+                return Directory.Exists(path) || (File.Exists(path) && !File.ReadAllBytes(path).SequenceEqual(file.Value));
+            }).Select(file => file.Key).ToArray();
+        }
+
+        internal static void CopyTo(string folder, Dictionary<string, byte[]> files)
+        {
+            if (Conflicts(folder, files).Length != 0)
+                throw new IOException("The destination changed. Choose a folder and try again.");
+            Directory.CreateDirectory(folder);
+            foreach (var file in files)
+            {
+                var path = Path.Combine(folder, file.Key);
+                if (File.Exists(path)) continue;
+                var temporary = Path.Combine(folder, Guid.NewGuid().ToString("N") + ".tmp");
+                try
+                {
+                    using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write))
+                        stream.Write(file.Value, 0, file.Value.Length);
+                    File.Move(temporary, path);
+                }
+                finally { File.Delete(temporary); }
+            }
+        }
+
+        private static void CheckFileName(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name) || name == "." || name == ".." ||
+                name.IndexOfAny(Path.GetInvalidFileNameChars()) != -1 || Path.GetFileName(name) != name)
+                throw new InvalidDataException("Invalid bundled kit filename: " + name);
+        }
+
+        private static T Read<T>(string path)
+        {
+            using (var stream = File.OpenRead(path))
+                return (T)new DataContractJsonSerializer(typeof(T),
+                    new DataContractJsonSerializerSettings { UseSimpleDictionaryFormat = true }).ReadObject(stream);
+        }
+
+        [DataContract]
+        private sealed class KitManifest
+        {
+            [DataMember(Name = "name")] public string Name { get; set; }
+            [DataMember(Name = "export_folder")] public string ExportFolder { get; set; }
+            [DataMember(Name = "emulator")] public string Emulator { get; set; }
+            [DataMember(Name = "programs")] public Dictionary<string, string> Programs { get; set; }
+            [DataMember(Name = "companions")] public string[] Companions { get; set; }
+            [DataMember(Name = "documentation")] public string[] Documentation { get; set; }
+        }
+
+        [DataContract]
+        private sealed class KitSource
+        {
+            [DataMember(Name = "commit")] public string Commit { get; set; }
+            [DataMember(Name = "fixture_version")] public int FixtureVersion { get; set; }
+            [DataMember(Name = "sha256")] public Dictionary<string, string> Hashes { get; set; }
+        }
+    }
+}
