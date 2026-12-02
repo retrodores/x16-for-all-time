@@ -1,4 +1,4 @@
-name: Verify Gopher LAN interface
+name: Verify Gopher LAN and diagnostic kit
 
 on:
   push:
@@ -17,7 +17,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: microsoft/setup-msbuild@6fb02220983dee41ce7ae257b6f4d8f9bf5ed4ce
-      - name: Upgrade and verify the LAN picker and fixture
+      - name: Upgrade and verify the LAN picker and refreshed kit
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
@@ -26,12 +26,65 @@ jobs:
           $previous = Join-Path $env:RUNNER_TEMP 'previous-1.0.9.exe'
           $destination = Join-Path $env:RUNNER_TEMP 'gopher-lan-launcher'
           Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/retrodores/x16-for-all-time/releases/download/v1.0.9/X16ForAllTime-1.0.9-Setup.exe' -OutFile $previous
-          foreach ($file in @($previous, $setup)) {
-            $installArgs = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART')
-            if ($file -eq $previous) { $installArgs += ('/DIR="' + $destination + '"') }
+          function Install-Launcher($file, $options) {
+            $installArgs = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') + $options
             $install = Start-Process -FilePath $file -ArgumentList $installArgs -Wait -PassThru
             if ($install.ExitCode -ne 0) { throw "Installer failed with exit code $($install.ExitCode)." }
           }
+          Install-Launcher $previous @(('/DIR="' + $destination + '"'))
+          $state = Join-Path $env:RUNNER_TEMP 'gopher-lan-test-state'
+          $oldKit = Join-Path $destination 'DiagnosticKits\Gopher'
+          $oldManifest = Get-Content (Join-Path $oldKit 'source.json') -Raw | ConvertFrom-Json
+          $oldProgram = $oldManifest.sha256.'GCOMPARE.PRG'
+          $sameLibrary = $oldManifest.sha256.'x16net.bin'
+          $oldBase = Join-Path $state 'Gopher diagnostics'
+          $oldRuns = @($oldBase, ($oldBase + ' ' + $sameLibrary.Substring(0, 12)))
+          foreach ($folder in $oldRuns) {
+            $null = New-Item -ItemType Directory -Path $folder
+            Copy-Item (Join-Path $oldKit '*') $folder
+            [IO.File]::WriteAllText((Join-Path $folder 'COMPARE.LOG'), 'previous comparison journal')
+          }
+          $oldJournalHash = (Get-FileHash (Join-Path $oldBase 'COMPARE.LOG')).Hash
+
+          $overlayRequest = Join-Path $env:RUNNER_TEMP 'r49-overlay-request.json'
+          $overlayResult = Join-Path $env:RUNNER_TEMP 'r49-overlay-result.json'
+          @{
+            Action = 'Install'
+            SerialOverlay = $true
+            Overwrite = $false
+            Destination = Join-Path $env:RUNNER_TEMP 'R49-serial-network'
+            Release = @{
+              Tag = 'r49'
+              Asset = 'x16emu_win64-r49.zip'
+              Url = 'https://github.com/X16Community/x16-emulator/releases/download/r49/x16emu_win64-r49.zip'
+            }
+          } | ConvertTo-Json | Set-Content -LiteralPath $overlayRequest -Encoding UTF8
+          & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File (Join-Path $destination 'X16.ps1') -RequestFile $overlayRequest -ResultFile $overlayResult
+          if ($LASTEXITCODE -ne 0) {
+            if (Test-Path $overlayResult) { Get-Content $overlayResult }
+            throw 'Could not install the R49 serial overlay for the launch test.'
+          }
+          $emu = (Get-Content $overlayResult -Raw | ConvertFrom-Json).Exe
+          @{
+            Format = 1
+            Emulators = @(@{ Id = 'registered-r49'; Name = 'R49 Serial/Network'; Exe = $emu; UpstreamOptions = $true })
+            Profiles = @()
+            Programs = @()
+            History = @(@{
+              Name = 'Previous GCOMPARE'
+              Path = Join-Path $oldBase 'GCOMPARE.PRG'
+              Command = @{ WorkingDirectory = $oldBase }
+            })
+            RenamedDataDirectory = $true
+            StartOrderInitialized = $true
+            EntryOptionsMigrated = $true
+            GenericExtrasMigrated = $true
+            ProfileCopiesMigrated = $true
+            RomCopiesMigrated = $true
+            BuildDefaultsMigrated = $true
+            RunFoldersRoot = $state
+          } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $state 'settings.json') -Encoding ASCII
+          Install-Launcher $setup @()
           $exe = Get-Item (Join-Path $destination 'X16ForAllTime.exe')
           if ($exe.VersionInfo.FileVersion -ne '1.0.9.3') { throw 'The installed launcher was not upgraded.' }
 
@@ -40,15 +93,27 @@ jobs:
           $formType = $assembly.GetType('CommanderX16.MainForm', $true)
           $storeType = $assembly.GetType('CommanderX16.SettingsStore', $true)
           $serverField = $formType.GetField('gopher', 36)
-          $state = Join-Path $env:RUNNER_TEMP 'gopher-lan-test-state'
+          $installedKit = Join-Path $destination 'DiagnosticKits\Gopher'
+          $manifest = Get-Content (Join-Path $installedKit 'source.json') -Raw | ConvertFrom-Json
+          if ($manifest.fixture_version -ne 1) {
+            throw 'Expected strict fixture v1.'
+          }
+          $hashes = @($manifest.sha256.PSObject.Properties)
+          if ($hashes.Count -ne 11 -or $manifest.sha256.'x16net.bin' -ne $sameLibrary -or
+              $manifest.sha256.'GCOMPARE.PRG' -eq $oldProgram) {
+            throw 'Expected 11 kit hashes and a PRG refresh with the same x16net.bin.'
+          }
+          foreach ($entry in $hashes) {
+            if ((Get-FileHash (Join-Path $installedKit $entry.Name)).Hash -ne $entry.Value) {
+              throw "Installed kit hash mismatch for $($entry.Name)."
+            }
+          }
           $store = [Activator]::CreateInstance($storeType, [object[]] @([string] $state))
           $data = $storeType.GetProperty('Data').GetValue($store)
-          $data.GetType().GetField('RunFoldersRoot').SetValue($data, [string] $state)
-          $emulatorType = $assembly.GetType('CommanderX16.Emulator', $true)
-          $emulator = [Activator]::CreateInstance($emulatorType, $true)
-          $emulatorType.GetField('Name').SetValue($emulator, 'Test registration')
-          $emulatorType.GetField('Exe').SetValue($emulator, [string] $exe.FullName)
-          $data.GetType().GetField('Emulators').GetValue($data).Add($emulator)
+          $emulator = $data.GetType().GetField('Emulators').GetValue($data)[0]
+          if ($emulator.GetType().GetField('SerialOverlayVersion').GetValue($emulator) -ne '0.2.1') {
+            throw 'The existing R49 overlay registration was not loaded.'
+          }
           $form = [Activator]::CreateInstance($formType, [object[]] @($store))
           try {
             $form.Show()
@@ -63,7 +128,7 @@ jobs:
                 if ($found) { return $found }
               }
             }
-            function Check-Listener($expected) {
+            function Check-Listener($expected, $keepRunning = $false) {
               (Find-Control $page 'Start').PerformClick()
               [Windows.Forms.Application]::DoEvents()
               $server = $serverField.GetValue($form)
@@ -86,8 +151,10 @@ jobs:
               if ((Get-Content (Join-Path $folder 'FIXTURE.CFG') -Raw).Trim() -ne "@$endpoint") {
                 throw 'Config does not advertise the bound endpoint.'
               }
-              (Find-Control $page 'Stop').PerformClick()
-              [Windows.Forms.Application]::DoEvents()
+              if (!$keepRunning) {
+                (Find-Control $page 'Stop').PerformClick()
+                [Windows.Forms.Application]::DoEvents()
+              }
             }
             Check-Listener '127.0.0.1'
             $lan = Find-Control $page 'Allow physical X16 on LAN'
@@ -98,7 +165,59 @@ jobs:
             }
             $address = $picker.SelectedItem.GetType().GetProperty('Address').GetValue($picker.SelectedItem).ToString()
             if ([Net.IPAddress]::IsLoopback([Net.IPAddress]::Parse($address))) { throw 'Loopback was offered in LAN mode.' }
-            Check-Listener $address
+            Check-Listener $address $true
+            $server = $serverField.GetValue($form)
+            $boundEndpoint = $server.GetType().GetProperty('Endpoint', 36).GetValue($server)
+            $output = $page.Controls.Find('GopherOutputPath', $true)[0].Text
+            if ($oldRuns -contains $output) { throw 'The updated PRGs reused a previous kit folder.' }
+            (Find-Control $page 'GTIMING.PRG').SelectedItem = 'GCOMPARE.PRG'
+            (Find-Control $page 'Run diagnostic').PerformClick()
+            $latest = $null
+            $deadline = [DateTime]::UtcNow.AddSeconds(15)
+            do {
+              [Windows.Forms.Application]::DoEvents()
+              $history = @((Get-Content (Join-Path $state 'settings.json') -Raw | ConvertFrom-Json).History)
+              $latest = $history | Where-Object { $_.Mode -eq 'Servers' -and $_.Name -eq 'GCOMPARE' } | Select-Object -First 1
+              if (!$latest) { Start-Sleep -Milliseconds 100 }
+            } until ($latest -or [DateTime]::UtcNow -gt $deadline)
+            if (!$latest -or $latest.Path -ne (Join-Path $output 'GCOMPARE.PRG') -or
+                $latest.Command.WorkingDirectory -ne $output -or
+                (Get-FileHash $latest.Path).Hash -ne $manifest.sha256.'GCOMPARE.PRG') {
+              throw ('Run diagnostic did not launch the updated PRG. ' + $page.Controls.Find('GopherStatus', $true)[0].Text)
+            }
+            $historic = $history | Where-Object Name -eq 'Previous GCOMPARE'
+            if ($historic.Command.WorkingDirectory -ne $oldBase) { throw 'History lost the previous run folder.' }
+            foreach ($folder in $oldRuns) {
+              if ((Get-FileHash (Join-Path $folder 'GCOMPARE.PRG')).Hash -ne $oldProgram -or
+                  (Get-FileHash (Join-Path $folder 'COMPARE.LOG')).Hash -ne $oldJournalHash) {
+                throw 'The previous kit or journal was changed.'
+              }
+            }
+
+            if (!(Find-Control $page ('Bundled programs' + [char]0x2026))) { throw 'Bundled programs is missing.' }
+            $kitType = $assembly.GetType('CommanderX16.BundledKit', $true)
+            $kit = $kitType.GetConstructor([type[]] @([string])).Invoke([object[]] @([string] $installedKit))
+            $exportFiles = $kitType.GetMethod('ReadExportFiles', 36).Invoke($kit, $null)
+            $export = Join-Path $env:RUNNER_TEMP 'gopher-sd-export'
+            $copyArgs = [object[]]::new(2)
+            $copyArgs[0] = [string] $export
+            $copyArgs[1] = $exportFiles.PSObject.BaseObject
+            $kitType.GetMethod('CopyTo', 40).Invoke($null, $copyArgs)
+            $configArgs = [object[]]::new(2)
+            $configArgs[0] = [string] $export
+            $configArgs[1] = $boundEndpoint.PSObject.BaseObject
+            $kitType.GetMethod('WriteFixtureConfig', 40).Invoke($null, $configArgs)
+            if ((Get-Content (Join-Path $export 'FIXTURE.CFG') -Raw).Trim() -ne "@$boundEndpoint") {
+              throw 'The LAN export did not use the selected address and bound port.'
+            }
+            foreach ($file in @('GCOMPARE.PRG', 'GDIAG.PRG', 'GTIMING.PRG', 'GOPHER.PRG', 'x16net.bin')) {
+              if ((Get-FileHash (Join-Path $export $file)).Hash -ne $manifest.sha256.PSObject.Properties[$file].Value) {
+                throw "Bundled programs exported a mismatched $file."
+              }
+            }
+            Write-Host 'Verified 11 installed hashes, the new diagnostic launch, preserved run history, and LAN export.'
+            (Find-Control $page 'Stop').PerformClick()
+            [Windows.Forms.Application]::DoEvents()
             $picker.SelectedIndex = -1
             $picker.Text = '127.0.0.1'
             (Find-Control $page 'Start').PerformClick()
