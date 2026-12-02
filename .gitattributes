@@ -1,0 +1,2 @@
+# Preserve the exact bytes recorded in each bundled kit source.json.
+DiagnosticKits/** -text
