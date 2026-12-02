@@ -263,7 +263,8 @@ namespace CommanderX16
         }
 
         private async Task<(string Path, string Root)> GetKitProgram(KitItem item, string revision = null,
-            string entryPoint = null, Label progress = null, CancellationToken cancellation = default)
+            string entryPoint = null, Label progress = null, CancellationToken cancellation = default,
+            string repairRoot = null)
         {
             revision = revision ?? kitRevision;
             progress = progress ?? kitStatus;
@@ -273,7 +274,9 @@ namespace CommanderX16
             if (!item.IsZip) return (path, root);
 
             progress.Text = "Extracting program ZIP…";
-            var extracted = NewRunDirectory(Path.Combine(RunFoldersRoot, "SD Card Kit", "Packages"),
+            var parent = repairRoot == null ? Path.Combine(RunFoldersRoot, "SD Card Kit", "Packages") :
+                Path.GetDirectoryName(repairRoot);
+            var extracted = NewRunDirectory(parent,
                 Path.GetFileNameWithoutExtension(path));
             try
             {
@@ -281,6 +284,11 @@ namespace CommanderX16
                 cancellation.ThrowIfCancellationRequested();
                 int selected = choices.Length == 1 ? 0 : LauncherDialogs.SelectItem(this, "Choose the startup program", choices);
                 if (selected < 0) return (null, null);
+                if (repairRoot != null)
+                {
+                    await Task.Run(() => Catalog.RestoreMissingFiles(extracted, repairRoot, choices[selected]), cancellation);
+                    return (Path.Combine(repairRoot, choices[selected]), repairRoot);
+                }
                 root = extracted;
                 extracted = null;
                 return (Path.Combine(root, choices[selected]), root);

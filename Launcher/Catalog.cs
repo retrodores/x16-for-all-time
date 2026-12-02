@@ -37,7 +37,8 @@ namespace CommanderX16
 
         public static async Task<string> Download(CatalogProgram program, CatalogPackage package, IProgress<string> progress,
             Func<string[], string> choosePrg, Action<string> selectedEntry = null,
-            CancellationToken cancellation = default, Action<string> preparedDirectory = null, string runRoot = null)
+            CancellationToken cancellation = default, Action<string> preparedDirectory = null, string runRoot = null,
+            string repairRoot = null)
         {
             if (package?.Supported != true)
                 throw new IOException("This program has no supported package.");
@@ -45,7 +46,8 @@ namespace CommanderX16
             string id;
             using (var sha = SHA256.Create())
                 id = BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(program.Id))).Replace("-", "");
-            var parent = runRoot ?? Path.Combine(SettingsStore.Home, "Catalog", id);
+            var parent = repairRoot == null ? runRoot ?? Path.Combine(SettingsStore.Home, "Catalog", id) :
+                Path.GetDirectoryName(repairRoot);
             var instance = Guid.NewGuid().ToString("N");
             var stage = Path.Combine(parent, "." + instance);
             var files = Path.Combine(stage, "files");
@@ -67,10 +69,16 @@ namespace CommanderX16
                 }
 
                 cancellation.ThrowIfCancellationRequested();
-                var destination = runRoot == null ? Path.Combine(parent, instance) :
-                    MainForm.NewRunDirectory(parent, program.ToString());
-                Directory.Move(files, destination);
-                preparedDirectory?.Invoke(destination);
+                var destination = repairRoot;
+                if (destination != null)
+                    await Task.Run(() => RestoreMissingFiles(files, destination, relative), cancellation);
+                else
+                {
+                    destination = runRoot == null ? Path.Combine(parent, instance) :
+                        MainForm.NewRunDirectory(parent, program.ToString());
+                    Directory.Move(files, destination);
+                    preparedDirectory?.Invoke(destination);
+                }
                 selectedEntry?.Invoke(relative.Replace('\\', '/'));
                 return Path.Combine(destination, relative);
             }
@@ -101,6 +109,35 @@ namespace CommanderX16
                     ? includeBasic ? "The ZIP contains no PRG or BAS files." : "The ZIP contains no PRG files."
                     : "The ZIP does not contain the exact PRG path " + entryPoint + ".");
             return candidates;
+        }
+
+        internal static void RestoreMissingFiles(string staged, string destination, string entryPoint)
+        {
+            var startup = Path.Combine(staged, entryPoint);
+            // Publish the startup file last so an interrupted repair can be retried from History.
+            var files = Directory.EnumerateFiles(staged, "*", SearchOption.AllDirectories)
+                .Where(path => !string.Equals(path, startup, StringComparison.OrdinalIgnoreCase))
+                .Concat(new[] { startup });
+            foreach (var source in files)
+            {
+                var relative = source.Substring(staged.Length + 1);
+                var targetDirectory = destination;
+                foreach (var part in Path.GetDirectoryName(relative).Split(new[] { Path.DirectorySeparatorChar },
+                    StringSplitOptions.RemoveEmptyEntries))
+                {
+                    if ((File.GetAttributes(targetDirectory) & FileAttributes.ReparsePoint) != 0)
+                        throw new IOException("The package folder contains a linked directory. " + targetDirectory);
+                    targetDirectory = Path.Combine(targetDirectory, part);
+                    Directory.CreateDirectory(targetDirectory);
+                }
+                if ((File.GetAttributes(targetDirectory) & FileAttributes.ReparsePoint) != 0)
+                    throw new IOException("The package folder contains a linked directory. " + targetDirectory);
+
+                var target = Path.Combine(targetDirectory, Path.GetFileName(relative));
+                if (File.Exists(target)) continue;
+                try { File.Move(source, target); }
+                catch (IOException) when (File.Exists(target)) { }
+            }
         }
 
         internal static void DiscardExtraction(string directory)

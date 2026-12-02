@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.IO;
 using System.Windows.Forms;
 using static CommanderX16.MainForm;
 
@@ -55,10 +56,11 @@ namespace CommanderX16
         internal static bool OfferBrowser(Form owner, string message, string title) =>
             ShowMessage(owner, message, title, "&Open in browser", "Close") == DialogResult.Yes;
 
-        internal static string PickProgram(Form owner)
+        internal static string PickProgram(Form owner, string initialDirectory = null)
         {
             using (var dialog = new OpenFileDialog
             {
+                InitialDirectory = Directory.Exists(initialDirectory) ? initialDirectory : "",
                 Filter = "Commander X16 programs (*.prg;*.bas;*.zip)|*.prg;*.bas;*.zip"
             })
                 return dialog.ShowDialog(owner) == DialogResult.OK ? dialog.FileName : null;

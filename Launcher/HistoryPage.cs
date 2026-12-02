@@ -211,7 +211,8 @@ namespace CommanderX16
         {
             if (launching || entry == null) return;
             var replay = entry.Copy();
-            if (File.Exists(entry.RestoredPath))
+            if (entry.RestoredPath != null && (File.Exists(entry.RestoredPath) ||
+                !File.Exists(entry.Path) && Directory.Exists(Path.GetDirectoryName(entry.RestoredPath))))
             {
                 replay.Path = entry.RestoredPath;
                 replay.KitRoot = entry.RestoredKitRoot;
@@ -226,11 +227,19 @@ namespace CommanderX16
                 {
                     if (File.Exists(replay.LocalArchive))
                     {
-                        extraction = NewRunDirectory(RunFoldersRoot, Path.GetFileNameWithoutExtension(replay.LocalArchive));
-                        historyStatus.Text = "Extracting ZIP…";
+                        var repairRoot = ExistingPackageFolder(replay);
+                        var parent = repairRoot == null ? RunFoldersRoot : Path.GetDirectoryName(repairRoot);
+                        extraction = NewRunDirectory(parent, Path.GetFileNameWithoutExtension(replay.LocalArchive));
+                        historyStatus.Text = repairRoot == null ? "Extracting ZIP…" : "Restoring missing package files…";
                         var files = await Task.Run(() => Catalog.ExtractCandidates(replay.LocalArchive, extraction,
                             replay.EntryPoint, includeBasic: true));
-                        replay.Path = Path.Combine(extraction, files[0]);
+                        if (repairRoot != null)
+                        {
+                            await Task.Run(() => Catalog.RestoreMissingFiles(extraction, repairRoot, files[0]));
+                            Catalog.DiscardExtraction(extraction);
+                            extraction = null;
+                        }
+                        else replay.Path = Path.Combine(extraction, files[0]);
                     }
                     else if (replay.CanDownload)
                     {
@@ -257,7 +266,10 @@ namespace CommanderX16
                 extraction = null; // The emulator can write here as soon as it starts.
                 await StartPreparedProgram(request, message => historyStatus.Text = message);
                 if (replay.Path != entry.Path && replay.Path != entry.RestoredPath)
+                {
                     RememberRestoredRun(entry, replay, request);
+                    historyStatus.Text = "Program restored to " + Path.GetDirectoryName(replay.Path);
+                }
             }
             catch (DownloadForbiddenException error)
             {
@@ -299,6 +311,19 @@ namespace CommanderX16
             }
         }
 
+        private static string ExistingPackageFolder(RunHistoryEntry entry)
+        {
+            if (string.IsNullOrEmpty(entry.Path) || string.IsNullOrEmpty(entry.EntryPoint))
+                return null;
+
+            var relative = entry.EntryPoint.Replace('/', Path.DirectorySeparatorChar);
+            var path = Path.GetFullPath(entry.Path);
+            if (!path.EndsWith(Path.DirectorySeparatorChar + relative, StringComparison.OrdinalIgnoreCase))
+                return null;
+            var root = path.Substring(0, path.Length - relative.Length);
+            return Directory.Exists(root) ? new DirectoryInfo(root).FullName.TrimEnd(Path.DirectorySeparatorChar) : null;
+        }
+
         private async Task RestoreHistoryProgram(RunHistoryEntry entry)
         {
             historyStatus.Text = "Preparing download…";
@@ -307,7 +332,8 @@ namespace CommanderX16
                 if (!Regex.IsMatch(entry.KitRevision ?? "", @"\A[0-9a-f]{40}\z"))
                     throw new IOException("The SD Card Kit revision for this run is unavailable.");
                 var item = new KitItem { Path = entry.KitPath, Type = "blob" };
-                (entry.Path, entry.KitRoot) = await GetKitProgram(item, entry.KitRevision, entry.EntryPoint, historyStatus);
+                (entry.Path, entry.KitRoot) = await GetKitProgram(item, entry.KitRevision, entry.EntryPoint, historyStatus,
+                    repairRoot: item.IsZip ? ExistingPackageFolder(entry) : null);
                 return;
             }
 
@@ -331,7 +357,8 @@ namespace CommanderX16
             }
             entry.Package = package;
             entry.Path = await Catalog.Download(program, package, new Progress<string>(message => historyStatus.Text = message),
-                ChooseStartup, value => entry.EntryPoint = value, runRoot: RunFoldersRoot);
+                ChooseStartup, value => entry.EntryPoint = value, runRoot: RunFoldersRoot,
+                repairRoot: package.Format == "zip" ? ExistingPackageFolder(entry) : null);
         }
     }
 }

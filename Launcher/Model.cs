@@ -36,6 +36,7 @@ namespace CommanderX16
         [DataMember] public Profile StartOptions;
         [DataMember(EmitDefaultValue = false)] public string RunOnceEmulatorId;
         [DataMember(EmitDefaultValue = false)] public Profile RunOnceOptions;
+        [DataMember(EmitDefaultValue = false)] public string RunOnceLocalFolder;
 
         [DataMember(EmitDefaultValue = false)] public List<RunHistoryEntry> History;
 

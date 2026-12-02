@@ -112,8 +112,12 @@ namespace CommanderX16
             run.Click += async (sender, args) => await RunSelected(SelectedProgram);
             runLocal.Click += async (sender, args) =>
             {
-                var path = LauncherDialogs.PickProgram(this);
-                if (path != null) await RunLocalProgram(path);
+                var path = LauncherDialogs.PickProgram(this, store.Data.RunOnceLocalFolder);
+                if (path == null) return;
+                var folder = Path.GetDirectoryName(path);
+                if (Launch.IsProgramFile(path) && !Same(folder, store.Data.RunOnceLocalFolder))
+                    Attempt(() => store.Save(settings => settings.RunOnceLocalFolder = folder));
+                await RunLocalProgram(path);
             };
             startDefaults.Click += (sender, args) => Attempt(EditStartDefaults);
             editProgram.Click += (sender, args) => Attempt(() => EditLaunchSettings(SelectedProgram));
