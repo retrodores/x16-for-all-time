@@ -72,9 +72,9 @@ jobs:
           }
           $assembly = [Reflection.Assembly]::LoadFrom($installedExe)
           $storeType = $assembly.GetType('CommanderX16.SettingsStore', $true)
-          $home = $storeType.GetField('Home').GetValue($null)
-          if ($home -ne $settingsRoot) { throw 'The upgraded launcher uses a different settings directory.' }
-          $store = [Activator]::CreateInstance($storeType, [object[]] @($home))
+          $installedSettingsRoot = $storeType.GetField('Home').GetValue($null)
+          if ($installedSettingsRoot -ne $settingsRoot) { throw 'The upgraded launcher uses a different settings directory.' }
+          $store = [Activator]::CreateInstance($storeType, [object[]] @($installedSettingsRoot))
           try {
             $data = $storeType.GetProperty('Data').GetValue($store)
             $emulators = $data.GetType().GetField('Emulators').GetValue($data)
