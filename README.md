@@ -10,7 +10,7 @@ Drag a program above or below another program to reorder Favorites. The right-cl
 
 Choose **Browse X16 Files** to find a program or **Add a local program** to use one you have. On first run, the launcher opens **Emulators** and prompts you to install X16Emu or register an existing copy. Registering the first emulator unlocks **Favorites**, **X16 Files**, and **SD Card Kit**.
 
-**Run once…** opens a PRG, BAS, or ZIP without adding a Favorites entry. The launch dialog remembers the emulator and settings from your last successful Run once launch, including after updates. It uses Favorites defaults when there are no remembered settings or the remembered emulator is unavailable. You can pick another emulator, prefill from a profile, or adjust the settings before running. Loose programs run in their original folder. ZIPs keep their companion files for the emulator session and are cleaned up when it exits.
+**Run once…** opens a PRG, BAS, or ZIP without adding a Favorites entry. The launch dialog remembers the emulator and settings from your last successful Run once launch, including after updates. It uses Favorites defaults when there are no remembered settings or the remembered emulator is unavailable. You can pick another emulator, prefill from a profile, or adjust the settings before running. Loose programs run in their original folder. ZIPs keep their companion files together in the run folder after the emulator exits.
 
 Double-click an entry or select **Run** to launch it. The entry's saved configuration takes priority. **Favorites defaults** supplies an emulator and settings for entries without a configuration. The preview identifies the settings in use and **Copy PowerShell** copies the same command. The working directory is always the PRG's containing folder.
 
@@ -57,7 +57,7 @@ The port specification describes the launcher, X16 Files JSON feed, ZIP handling
 
 ## Build on Windows
 
-Use a Visual Studio Developer PowerShell with the .NET Framework 4.8 targeting pack and Inno Setup 6. Run .\Build.ps1 to compile the application and create dist\X16ForAllTime-Setup.exe. Use -ISCC if Inno Setup is installed elsewhere. Windows PowerShell 5.1 handles emulator release discovery and installation.
+Use a Visual Studio Developer PowerShell with the .NET Framework 4.8 targeting pack and Inno Setup 6. Run .\Build.ps1 to compile the application and create `dist\X16ForAllTime-1.0.9-Setup.exe`. Use -ISCC if Inno Setup is installed elsewhere. Windows PowerShell 5.1 handles emulator release discovery and installation.
 
 ## Installing and removing emulators
 
@@ -69,4 +69,6 @@ AI agent-led contributions are preferred. Read the project guidance before start
 
 ## Diagnostic kits
 
-The [Gopher diagnostic kit](DiagnosticKits/Gopher/README.md) includes the paired PRGs and server fixture definition.
+The Gopher diagnostic kit pairs the PRGs, the x16net library, and fixture v1. Register R49 with the Serial/Network overlay, open **Servers**, choose a diagnostic, and click **Start and run**. The launcher writes the listening endpoint to `FIXTURE.CFG` and stores the transcript beside the guest journals. Use **Open output folder** or right-click the launch in **History** to reach those files. [Gopher diagnostic kit](DiagnosticKits/Gopher/README.md)
+
+To copy the paired PRGs and library onto an SD card, open **Bundled programs…** from **Servers** or **SD Card Kit**. When a LAN listener is running, export from **Servers** to write the listener's endpoint to the copy's `FIXTURE.CFG`. [Diagnostic instructions](DiagnosticKits/Gopher/START-HERE.md)

@@ -1,8 +1,9 @@
-name: Build Gopher diagnostics draft
+name: Publish X16 For All Time 1.0.9
 
 on:
   push:
-    branches: [bundled-programs-export-draft]
+    branches: [release-publish-1.0.9]
+    paths: [.github/workflows/publish-1.0.9.yml]
   workflow_dispatch:
 
 permissions:
@@ -28,7 +29,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           .\Build.ps1
-          $installer = Join-Path $PWD 'dist\X16ForAllTime-1.0.9-Gopher-Diagnostics-Draft-Setup.exe'
+          $installer = Join-Path $PWD 'dist\X16ForAllTime-1.0.9-Setup.exe'
           $installDir = Join-Path $env:RUNNER_TEMP 'existing-custom-launcher'
           $oldSetup = Join-Path $env:RUNNER_TEMP 'X16ForAllTime-1.0.8-Setup.exe'
           Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/retrodores/x16-for-all-time/releases/download/v1.0.8/X16ForAllTime-1.0.8-Setup.exe' -OutFile $oldSetup
@@ -227,36 +228,29 @@ jobs:
           $exe = Get-Item (Join-Path $installDir 'X16ForAllTime.exe')
           if ($exe.VersionInfo.FileVersion -ne '1.0.9.2') { throw 'Unexpected installed version.' }
           Get-FileHash $installer
-      - name: Create the draft release
+
+      - name: Publish the stable GitHub release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          $ErrorActionPreference = 'Stop'
           $notes = @'
-          Updates the paired Gopher diagnostics for strict selectors with the R49 serial overlay. This installer upgrades your existing copy in place and retains your emulator registrations and settings.
+          ### Gopher diagnostics and SD export
 
-          Open **SD Card Kit → Bundled programs…**. Select a diagnostic to inspect its details, open the installed files, or copy the complete kit to a folder or SD card. The export keeps existing journals, archives, and configuration files.
+          - **Servers** runs the local Gopher fixture. Choose a diagnostic and use **Start and run** to launch it with the R49 Serial/Network overlay. The launcher writes `FIXTURE.CFG` using the active endpoint and saves the server transcript alongside the guest journals.
+          - The refreshed Gopher kit fixes selector formatting for R49's emulated modem while keeping strict fixture v1. Updated files launch in a separate folder when an older kit already occupies the original path. History keeps access to previous run folders and journals.
+          - **Bundled programs…** in Servers and SD Card Kit lets you inspect the included PRGs and copy the paired programs and library to an SD card. With a LAN listener running, it can also write its endpoint to the exported kit.
+          - The Windows installer upgrades an existing installation in place and keeps saved settings and emulator registrations.
 
-          The paired kit uses Gopher fixture v1. Refreshed binaries come from kit commit `46c152cf31f67d6a64e5aba380e3992aca9536ea` and include the source patch recorded in `source.json`.
+          Verified in Windows CI by upgrading the previous draft and checking the installed kit, output folder, and export. The Gopher comparisons passed 9/9 each and the timing diagnostic passed 12/12 after checkpoint resume with R49 0.2.1 under Wine. Physical X16 testing is pending.
 
           Requires Windows 10 or later and .NET Framework 4.8 or later.
+
+          [User guide](https://github.com/retrodores/x16-for-all-time#diagnostic-kits)
           '@
-          $notesFile = Join-Path $env:RUNNER_TEMP 'bundled-programs-draft-notes.md'
+          $notesFile = Join-Path $env:RUNNER_TEMP 'x16-for-all-time-1.0.9-release-notes.md'
           Set-Content -LiteralPath $notesFile -Value $notes -Encoding utf8
-          $tag = 'v1.0.9-gopher-diagnostics-draft'
-          $asset = 'dist/X16ForAllTime-1.0.9-Gopher-Diagnostics-Draft-Setup.exe'
-          $existing = gh release view $tag --repo $env:GITHUB_REPOSITORY --json isDraft 2>$null
-          if ($LASTEXITCODE -eq 0) {
-            if (!(($existing | ConvertFrom-Json).isDraft)) { throw 'The release is already public.' }
-            gh release edit $tag --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --notes-file $notesFile
-            if ($LASTEXITCODE -ne 0) { throw 'Could not update the draft release.' }
-            gh release upload $tag $asset --repo $env:GITHUB_REPOSITORY --clobber
-            if ($LASTEXITCODE -ne 0) { throw 'Could not upload the draft installer.' }
-          } else {
-            gh release create $tag $asset --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --draft --prerelease --title 'X16 For All Time 1.0.9 — Gopher Diagnostics Draft' --notes-file $notesFile
-            if ($LASTEXITCODE -ne 0) { throw 'Could not create the draft release.' }
-          }
-          $url = gh release view $tag --repo $env:GITHUB_REPOSITORY --json url --jq .url
-          if ($LASTEXITCODE -ne 0) { throw 'Could not verify the draft release.' }
-          Write-Host $url
-          Add-Content $env:GITHUB_STEP_SUMMARY "[Download the draft installer]($url)"
+          $asset = 'dist/X16ForAllTime-1.0.9-Setup.exe'
+          gh release create v1.0.9 $asset --target $env:GITHUB_SHA --repo $env:GITHUB_REPOSITORY --latest --title 'X16 For All Time 1.0.9' --notes-file $notesFile
+          if ($LASTEXITCODE -ne 0) { throw 'Could not publish X16 For All Time 1.0.9.' }
