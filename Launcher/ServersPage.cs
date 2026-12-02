@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Net;
+using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -19,8 +20,12 @@ namespace CommanderX16
         private void BuildServersPage(TabPage page)
         {
             var body = PageBody(page);
-            var address = Entry();
-            address.Text = IPAddress.Loopback.ToString();
+            var address = new ComboBox
+            {
+                Name = "GopherLanAddress", AccessibleName = "LAN adapter or IPv4 address",
+                Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDown
+            };
+            var refreshAddresses = Button("Refresh adapters");
             var lan = new CheckBox { Text = "Allow physical X16 on LAN", AutoSize = true };
             var port = new NumericUpDown { Maximum = 65535 };
             var endpoint = new Label { Text = "Stopped", AutoSize = true };
@@ -52,7 +57,7 @@ namespace CommanderX16
             void RefreshServerControls()
             {
                 bool listening = gopher != null;
-                address.Enabled = !listening && lan.Checked;
+                refreshAddresses.Enabled = address.Enabled = !listening && lan.Checked;
                 port.Enabled = start.Enabled = lan.Enabled = existing.Enabled = !listening;
                 bundled.Enabled = !listening && gopherKit != null;
                 stop.Enabled = copyEndpoint.Enabled = config.Enabled = listening;
@@ -96,19 +101,60 @@ namespace CommanderX16
                 catch (InvalidOperationException) { }
             }
 
+            IPAddress SelectedLanAddress()
+            {
+                if (address.SelectedItem is GopherLanAddress selection && address.Text == selection.ToString())
+                    return selection.Address;
+                return IPAddress.TryParse(address.Text.Trim(), out var typed) ? typed : null;
+            }
+
+            void RefreshLanAddresses()
+            {
+                var previous = SelectedLanAddress();
+                address.BeginUpdate();
+                try
+                {
+                    var addresses = GopherLanAddresses();
+                    address.Items.Clear();
+                    address.Items.AddRange(addresses);
+                    address.Text = "";
+                    if (addresses.Length == 0)
+                    {
+                        status.Text = "No active LAN IPv4 address was found. Check the PC's connection and refresh adapters.";
+                        return;
+                    }
+
+                    address.SelectedItem = addresses.FirstOrDefault(item => item.Address.Equals(previous)) ?? addresses[0];
+                    status.Text = "";
+                }
+                catch (NetworkInformationException error)
+                {
+                    status.Text = "Could not list network adapters. Enter the PC's LAN IPv4 address. " + error.Message;
+                }
+                finally { address.EndUpdate(); }
+            }
+
             void StartListener()
             {
                 if (gopher != null) return;
-                var bind = IPAddress.Loopback;
-                if (lan.Checked && (!IPAddress.TryParse(address.Text.Trim(), out bind) ||
-                    bind.AddressFamily != AddressFamily.InterNetwork || bind.Equals(IPAddress.Any)))
-                    throw new InvalidOperationException("Enter the PC's LAN IPv4 address.");
+                var bind = lan.Checked ? SelectedLanAddress() : IPAddress.Loopback;
+                if (lan.Checked && !IsGopherLanAddress(bind))
+                    throw new InvalidOperationException("Choose a LAN adapter or enter its IPv4 address. LAN mode needs an address other devices can reach.");
+
                 gopherOutput = PrepareGopherOutput();
                 string fixture = Path.Combine(BundledGopher, "fixture.json");
                 gopherTranscript = Path.Combine(gopherOutput,
                     "Gopher-" + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff") + "-" + Guid.NewGuid().ToString("N") + ".log");
                 using (File.Open(gopherTranscript, FileMode.CreateNew, FileAccess.Write)) { }
-                gopher = new GopherFixtureServer(fixture, bind, (int)port.Value, ReportFromListener);
+                try
+                {
+                    gopher = new GopherFixtureServer(fixture, bind, (int)port.Value, ReportFromListener);
+                }
+                catch (SocketException error) when (error.SocketErrorCode == SocketError.AddressNotAvailable)
+                {
+                    throw new InvalidOperationException("The PC cannot bind to " + bind +
+                        ". Refresh adapters and choose one of the listed addresses.", error);
+                }
                 RefreshServerControls();
                 Log("Listening on " + gopher.Endpoint + ". Transcript " + gopherTranscript);
             }
@@ -172,7 +218,13 @@ namespace CommanderX16
                 return Task.CompletedTask;
             }, "Writing FIXTURE.CFG");
             retry.Click += (sender, args) => lastAction?.Invoke();
-            lan.CheckedChanged += (sender, args) => RefreshServerControls();
+            lan.CheckedChanged += (sender, args) =>
+            {
+                if (lan.Checked) RefreshLanAddresses();
+                else status.Text = "";
+                RefreshServerControls();
+            };
+            refreshAddresses.Click += (sender, args) => RefreshLanAddresses();
             existing.Click += (sender, args) =>
             {
                 using (var picker = new FolderBrowserDialog { Description = "Choose an existing Gopher diagnostic kit" })
@@ -197,7 +249,7 @@ namespace CommanderX16
 
             AddRow(body, new Label { Text = "Gopher diagnostics", AutoSize = true });
             AddRow(body, Flow(lan, new Label { Text = "Port (0 = automatic)", AutoSize = true }, port, start, stop));
-            AddRow(body, Pair("LAN IPv4", address));
+            AddRow(body, Pair("LAN adapter or IPv4", address, refreshAddresses));
             AddRow(body, Flow(endpoint, copyEndpoint));
             AddRow(body, Pair("Diagnostic", program, runDiagnostic));
             AddRow(body, Pair("Output folder", paths));
@@ -211,6 +263,43 @@ namespace CommanderX16
             AddRow(body, transcript, SizeType.Percent, 100);
             AddRow(body, Flow(status, retry));
             RefreshServerControls();
+        }
+
+        private static bool IsGopherLanAddress(IPAddress address) =>
+            address != null && address.AddressFamily == AddressFamily.InterNetwork &&
+            !IPAddress.IsLoopback(address) && address.GetAddressBytes()[0] > 0 && address.GetAddressBytes()[0] < 224;
+
+        private static GopherLanAddress[] GopherLanAddresses()
+        {
+            return NetworkInterface.GetAllNetworkInterfaces()
+                .Where(adapter => adapter.OperationalStatus == OperationalStatus.Up &&
+                    adapter.NetworkInterfaceType != NetworkInterfaceType.Loopback)
+                .SelectMany(adapter =>
+                {
+                    var properties = adapter.GetIPProperties();
+                    bool hasGateway = properties.GatewayAddresses.Any(gateway => IsGopherLanAddress(gateway.Address));
+                    return properties.UnicastAddresses.Where(item => IsGopherLanAddress(item.Address))
+                        .Select(item => new GopherLanAddress(adapter.Name, item.Address, hasGateway));
+                })
+                .OrderByDescending(item => item.HasGateway)
+                .ThenBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase)
+                .ToArray();
+        }
+
+        private sealed class GopherLanAddress
+        {
+            public string Name { get; }
+            public IPAddress Address { get; }
+            public bool HasGateway { get; }
+
+            public GopherLanAddress(string name, IPAddress address, bool hasGateway)
+            {
+                Name = name;
+                Address = address;
+                HasGateway = hasGateway;
+            }
+
+            public override string ToString() => Name + " · " + Address;
         }
 
         private void StopGopherListener()

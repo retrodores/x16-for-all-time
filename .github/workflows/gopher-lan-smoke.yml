@@ -1,0 +1,120 @@
+name: Verify Gopher LAN interface
+
+on:
+  push:
+    branches: [fix-gopher-lan-interface]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: microsoft/setup-msbuild@6fb02220983dee41ce7ae257b6f4d8f9bf5ed4ce
+      - name: Upgrade and verify the LAN picker and fixture
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          .\Build.ps1
+          $setup = Join-Path $PWD 'dist\X16ForAllTime-1.0.9-Setup.exe'
+          $previous = Join-Path $env:RUNNER_TEMP 'previous-1.0.9.exe'
+          $destination = Join-Path $env:RUNNER_TEMP 'gopher-lan-launcher'
+          Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/retrodores/x16-for-all-time/releases/download/v1.0.9/X16ForAllTime-1.0.9-Setup.exe' -OutFile $previous
+          foreach ($file in @($previous, $setup)) {
+            $installArgs = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART')
+            if ($file -eq $previous) { $installArgs += ('/DIR="' + $destination + '"') }
+            $install = Start-Process -FilePath $file -ArgumentList $installArgs -Wait -PassThru
+            if ($install.ExitCode -ne 0) { throw "Installer failed with exit code $($install.ExitCode)." }
+          }
+          $exe = Get-Item (Join-Path $destination 'X16ForAllTime.exe')
+          if ($exe.VersionInfo.FileVersion -ne '1.0.9.3') { throw 'The installed launcher was not upgraded.' }
+
+          Add-Type -AssemblyName System.Windows.Forms
+          $assembly = [Reflection.Assembly]::LoadFrom($exe.FullName)
+          $formType = $assembly.GetType('CommanderX16.MainForm', $true)
+          $storeType = $assembly.GetType('CommanderX16.SettingsStore', $true)
+          $serverField = $formType.GetField('gopher', 36)
+          $state = Join-Path $env:RUNNER_TEMP 'gopher-lan-test-state'
+          $store = [Activator]::CreateInstance($storeType, [object[]] @([string] $state))
+          $data = $storeType.GetProperty('Data').GetValue($store)
+          $data.GetType().GetField('RunFoldersRoot').SetValue($data, [string] $state)
+          $emulatorType = $assembly.GetType('CommanderX16.Emulator', $true)
+          $emulator = [Activator]::CreateInstance($emulatorType, $true)
+          $emulatorType.GetField('Name').SetValue($emulator, 'Test registration')
+          $emulatorType.GetField('Exe').SetValue($emulator, [string] $exe.FullName)
+          $data.GetType().GetField('Emulators').GetValue($data).Add($emulator)
+          $form = [Activator]::CreateInstance($formType, [object[]] @($store))
+          try {
+            $form.Show()
+            [Windows.Forms.Application]::DoEvents()
+            $tabs = $formType.GetField('pages', 36).GetValue($form)
+            $tabs.SelectedIndex = 5
+            $page = $tabs.SelectedTab
+            function Find-Control($parent, $text) {
+              foreach ($child in $parent.Controls) {
+                if ($child.Text -eq $text) { return $child }
+                $found = Find-Control $child $text
+                if ($found) { return $found }
+              }
+            }
+            function Check-Listener($expected) {
+              (Find-Control $page 'Start').PerformClick()
+              [Windows.Forms.Application]::DoEvents()
+              $server = $serverField.GetValue($form)
+              if (!$server) { throw $page.Controls.Find('GopherStatus', $true)[0].Text }
+              $endpoint = $server.GetType().GetProperty('Endpoint', 36).GetValue($server)
+              if ($endpoint.Address.ToString() -ne $expected) { throw "Wrong bind address $endpoint." }
+              $client = [Net.Sockets.TcpClient]::new()
+              try {
+                $client.ReceiveTimeout = 5000
+                $client.Connect($endpoint.Address, $endpoint.Port)
+                $stream = $client.GetStream()
+                $request = [Text.Encoding]::ASCII.GetBytes("/x16net-fixture`r`n")
+                $stream.Write($request, 0, $request.Length)
+                $bytes = [IO.MemoryStream]::new()
+                $stream.CopyTo($bytes)
+                if ($bytes.Length -ne 40) { throw 'Fixture probe did not return 40 bytes.' }
+              } finally { $client.Dispose() }
+              (Find-Control $page ('Write FIXTURE.CFG' + [char]0x2026)).PerformClick()
+              $folder = $page.Controls.Find('GopherOutputPath', $true)[0].Text
+              if ((Get-Content (Join-Path $folder 'FIXTURE.CFG') -Raw).Trim() -ne "@$endpoint") {
+                throw 'Config does not advertise the bound endpoint.'
+              }
+              (Find-Control $page 'Stop').PerformClick()
+              [Windows.Forms.Application]::DoEvents()
+            }
+            Check-Listener '127.0.0.1'
+            $lan = Find-Control $page 'Allow physical X16 on LAN'
+            $lan.Checked = $true
+            $picker = $page.Controls.Find('GopherLanAddress', $true)[0]
+            if (!$picker.Enabled -or $picker.Items.Count -eq 0 -or $picker.SelectedIndex -lt 0) {
+              throw 'The LAN adapter picker did not select an available interface.'
+            }
+            $address = $picker.SelectedItem.GetType().GetProperty('Address').GetValue($picker.SelectedItem).ToString()
+            if ([Net.IPAddress]::IsLoopback([Net.IPAddress]::Parse($address))) { throw 'Loopback was offered in LAN mode.' }
+            Check-Listener $address
+            $picker.SelectedIndex = -1
+            $picker.Text = '127.0.0.1'
+            (Find-Control $page 'Start').PerformClick()
+            if ($serverField.GetValue($form)) { throw 'LAN mode accepted a loopback address.' }
+            $picker.Text = $address
+            Check-Listener $address
+            $lan.Checked = $false
+            Check-Listener '127.0.0.1'
+          } finally {
+            $form.Close()
+            $form.Dispose()
+            $store.Dispose()
+          }
+          Move-Item $setup 'dist\X16ForAllTime-1.0.9-LAN-Preview-Setup.exe'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: X16ForAllTime-LAN-Preview
+          path: dist/X16ForAllTime-1.0.9-LAN-Preview-Setup.exe
+          if-no-files-found: error
