@@ -1,14 +1,14 @@
-#define AppName "X16 For All Time"
-#define AppVersion "1.0.8"
+#define AppName "X16 For All Time (Bundled Programs Draft)"
+#define AppVersion "1.0.9"
 #define BinDir "..\Launcher\bin\Release"
 
 [Setup]
-AppId=CommanderX16ForRightNow
+AppId=CommanderX16BundledProgramsDraft
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppPublisher=Retrodores
 AppPublisherURL=https://github.com/retrodores/x16-for-all-time
-DefaultDirName={code:InstallDirectory}
+DefaultDirName={localappdata}\Programs\X16ForAllTime-BundledProgramsDraft
 UsePreviousAppDir=no
 DefaultGroupName={#AppName}
 UsePreviousGroup=no
@@ -17,7 +17,7 @@ PrivilegesRequired=lowest
 MinVersion=10.0
 CloseApplications=yes
 OutputDir=..\dist
-OutputBaseFilename=X16ForAllTime-{#AppVersion}-Setup
+OutputBaseFilename=X16ForAllTime-{#AppVersion}-BundledPrograms-Draft-Setup
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
@@ -35,29 +35,10 @@ Source: "{#BinDir}\DiagnosticKits\*"; DestDir: "{app}\DiagnosticKits"; Flags: ig
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\X16ForAllTime.exe"
 
-[InstallDelete]
-Type: files; Name: "{app}\CommanderX16ForRightNow.exe"
-Type: files; Name: "{app}\CommanderX16ForRightNow.exe.config"
-Type: files; Name: "{userprograms}\Commander X16 For Right Now\Commander X16 For Right Now.lnk"
-Type: dirifempty; Name: "{userprograms}\Commander X16 For Right Now"
-Type: files; Name: "{userprograms}\Commander X16 For Now\Commander X16 For Now.lnk"
-Type: dirifempty; Name: "{userprograms}\Commander X16 For Now"
-
 [Run]
 Filename: "{app}\X16ForAllTime.exe"; Description: "Open {#AppName}"; Flags: nowait postinstall skipifsilent
 
 [Code]
-function InstallDirectory(Param: String): String;
-var
-  Previous: String;
-begin
-  Result := ExpandConstant('{localappdata}\Programs\X16ForAllTime');
-  if RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\CommanderX16ForRightNow_is1',
-      'Inno Setup: App Path', Previous) then
-    if (Previous <> '') and (CompareText(Previous, ExpandConstant('{localappdata}\Programs\CommanderX16ForRightNow')) <> 0) then
-      Result := Previous;
-end;
-
 function InitializeSetup(): Boolean;
 var
   Release: Cardinal;

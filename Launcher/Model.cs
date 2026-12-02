@@ -444,7 +444,7 @@ namespace CommanderX16
     internal sealed class SettingsStore : IDisposable
     {
         public static readonly string Home = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "X16ForAllTime");
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "X16ForAllTime-BundledProgramsDraft");
         private readonly string path;
         private readonly FileStream sessionLock;
         public Settings Data { get; private set; }
