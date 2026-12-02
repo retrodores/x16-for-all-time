@@ -1,4 +1,4 @@
-name: Build bundled programs draft
+name: Build Servers restoration draft
 
 on:
   push:
@@ -19,10 +19,12 @@ jobs:
       - uses: microsoft/setup-msbuild@6fb02220983dee41ce7ae257b6f4d8f9bf5ed4ce
       - name: Verify the in-place upgrade and installed kit
         shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = 'Stop'
           .\Build.ps1
-          $installer = Join-Path $PWD 'dist\X16ForAllTime-1.0.9-BundledPrograms-Draft-Setup.exe'
+          $installer = Join-Path $PWD 'dist\X16ForAllTime-1.0.9-Servers-Restored-Draft-Setup.exe'
           $installDir = Join-Path $env:RUNNER_TEMP 'existing-custom-launcher'
           $oldSetup = Join-Path $env:RUNNER_TEMP 'X16ForAllTime-1.0.8-Setup.exe'
           Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/retrodores/x16-for-all-time/releases/download/v1.0.8/X16ForAllTime-1.0.8-Setup.exe' -OutFile $oldSetup
@@ -40,6 +42,18 @@ jobs:
           $installedExe = Join-Path $installDir 'X16ForAllTime.exe'
           if ((Get-Item $installedExe).VersionInfo.FileVersion -ne '1.0.8.0') {
             throw 'The previous launcher was not installed in the test folder.'
+          }
+
+          $priorAsset = gh api "repos/$env:GITHUB_REPOSITORY/releases" --paginate --jq '.[] | select(.html_url | endswith("untagged-77d4c98399501816bc62")) | .assets[] | select(.name == "X16ForAllTime-1.0.9-BundledPrograms-Draft-Setup.exe") | .id'
+          if ($LASTEXITCODE -ne 0 -or !$priorAsset) { throw 'Could not find the previous 1.0.9 draft installer.' }
+          $priorSetup = Join-Path $env:RUNNER_TEMP 'previous-1.0.9-Setup.exe'
+          Invoke-WebRequest -UseBasicParsing -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/assets/$priorAsset" -Headers @{
+            Authorization = "Bearer $env:GH_TOKEN"
+            Accept = 'application/octet-stream'
+          } -OutFile $priorSetup
+          Install-Launcher $priorSetup @() 'previous-draft.log'
+          if ((Get-Item $installedExe).VersionInfo.FileVersion -ne '1.0.9.0') {
+            throw 'The previous draft was not installed in the test folder.'
           }
 
           $settingsRoot = Join-Path $env:LOCALAPPDATA 'X16ForAllTime'
@@ -61,6 +75,7 @@ jobs:
             RomCopiesMigrated = $true
             BuildDefaultsMigrated = $true
             StartEmulatorId = 'registered-r49'
+            RunFoldersRoot = Join-Path $env:RUNNER_TEMP 'fixture-runs'
             RunOnceEmulatorId = 'registered-r49'
           } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $settingsFile -Encoding ASCII
           $settingsHash = (Get-FileHash $settingsFile).Hash
@@ -85,6 +100,67 @@ jobs:
             if ($data.GetType().GetField('RunOnceEmulatorId').GetValue($data) -ne 'registered-r49') {
               throw 'The upgraded launcher did not retain the previous Run once emulator.'
             }
+            Add-Type -AssemblyName System.Windows.Forms
+            $form = [Activator]::CreateInstance($assembly.GetType('CommanderX16.MainForm', $true), [object[]] @($store))
+            function Find-Control($parent, $kind, $text) {
+              foreach ($child in $parent.Controls) {
+                if ($child.GetType().Name -eq $kind -and ($text -eq '' -or $child.Text -eq $text)) {
+                  return $child
+                }
+                $found = Find-Control $child $kind $text
+                if ($found) { return $found }
+              }
+            }
+            function Test-Probe($port) {
+              $client = [Net.Sockets.TcpClient]::new()
+              try {
+                $client.ReceiveTimeout = 5000
+                $client.Connect('127.0.0.1', $port)
+                $stream = $client.GetStream()
+                $request = [Text.Encoding]::ASCII.GetBytes("/x16net-fixture`r`n")
+                $stream.Write($request, 0, $request.Length)
+                $bytes = [IO.MemoryStream]::new()
+                $stream.CopyTo($bytes)
+                $checksum = 0
+                foreach ($value in $bytes.ToArray()) {
+                  $checksum = ((($checksum -shl 1) -bor ($checksum -shr 15)) + $value) -band 65535
+                }
+                if ($bytes.Length -ne 40 -or $checksum -ne 52824) {
+                  throw "Unexpected fixture response. $($bytes.Length) bytes, checksum $checksum."
+                }
+              } finally { $client.Dispose() }
+            }
+            try {
+              $form.Show()
+              [Windows.Forms.Application]::DoEvents()
+              $tabs = Find-Control $form 'TabControl' ''
+              if (($tabs.TabPages | ForEach-Object Text) -join '|' -ne 'Favorites|X16 Files|SD Card Kit|Emulators|History|Servers') {
+                throw 'Unexpected tabs in the installed launcher.'
+              }
+              if (!(Find-Control $form 'Button' ('Run once' + [char]0x2026))) { throw 'Run once is missing.' }
+              $tabs.SelectedIndex = 5
+              [Windows.Forms.Application]::DoEvents()
+              $page = $tabs.SelectedTab
+              $start = Find-Control $page 'Button' 'Start'
+              $start.PerformClick()
+              [Windows.Forms.Application]::DoEvents()
+              $server = $assembly.GetType('CommanderX16.MainForm').GetField('gopher', 36).GetValue($form)
+              if (!$server) { throw 'Starting the fixture from the Servers tab failed.' }
+              $port = $server.GetType().GetProperty('Endpoint', 36).GetValue($server).Port
+              Test-Probe $port
+              $tabs.SelectedIndex = 4
+              [Windows.Forms.Application]::DoEvents()
+              $tabs.SelectedIndex = 5
+              [Windows.Forms.Application]::DoEvents()
+              Test-Probe $port
+              (Find-Control $page 'Button' 'Stop').PerformClick()
+              [Windows.Forms.Application]::DoEvents()
+              $transcript = Get-ChildItem (Join-Path $env:RUNNER_TEMP 'fixture-runs') -Recurse -Filter 'Gopher-*.log'
+              if (!(Select-String -LiteralPath $transcript.FullName -SimpleMatch '40 bytes written')) {
+                throw 'The installed listener did not write the fixture transcript.'
+              }
+              Write-Host 'Verified restored tabs, listener probe, tab switching and transcript after the upgrade.'
+            } finally { $form.Dispose() }
           } finally { $store.Dispose() }
 
           $kit = Join-Path $installDir 'DiagnosticKits\Gopher'
@@ -96,7 +172,7 @@ jobs:
           }
           $null = Get-Content (Join-Path $kit 'launcher-kit.json') -Raw | ConvertFrom-Json
           $exe = Get-Item (Join-Path $installDir 'X16ForAllTime.exe')
-          if ($exe.VersionInfo.FileVersion -ne '1.0.9.0') { throw 'Unexpected installed version.' }
+          if ($exe.VersionInfo.FileVersion -ne '1.0.9.1') { throw 'Unexpected installed version.' }
           Get-FileHash $installer
       - name: Create the draft release
         shell: pwsh
@@ -104,18 +180,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $notes = @'
-          Preview of installed diagnostic kits, program inspection, and SD card export. This installer upgrades your existing copy in place and retains your emulator registrations and settings.
+          Restores the Servers tab and its built-in Gopher fixture. This installer upgrades your existing copy in place and retains your emulator registrations and settings.
 
           Open **SD Card Kit → Bundled programs…**. Select a diagnostic to inspect its details, open the installed files, or copy the complete kit to a folder or SD card. The export keeps existing journals, archives, and configuration files.
 
-          This build contains Gopher fixture v1 and paired x16net source revision `48051633a890257c9095346971e824c88ba7e326`. The refreshed journal kit and Servers workflow are pending.
+          This build contains Gopher fixture v1 and paired x16net source revision `48051633a890257c9095346971e824c88ba7e326`. The refreshed journal kit is pending.
 
           Requires Windows 10 or later and .NET Framework 4.8 or later.
           '@
           $notesFile = Join-Path $env:RUNNER_TEMP 'bundled-programs-draft-notes.md'
           Set-Content -LiteralPath $notesFile -Value $notes -Encoding utf8
-          $tag = 'v1.0.9-bundled-programs-draft'
-          $asset = 'dist/X16ForAllTime-1.0.9-BundledPrograms-Draft-Setup.exe'
+          $tag = 'v1.0.9-servers-restored-draft'
+          $asset = 'dist/X16ForAllTime-1.0.9-Servers-Restored-Draft-Setup.exe'
           $existing = gh release view $tag --repo $env:GITHUB_REPOSITORY --json isDraft 2>$null
           if ($LASTEXITCODE -eq 0) {
             if (!(($existing | ConvertFrom-Json).isDraft)) { throw 'The release is already public.' }
@@ -124,7 +200,7 @@ jobs:
             gh release upload $tag $asset --repo $env:GITHUB_REPOSITORY --clobber
             if ($LASTEXITCODE -ne 0) { throw 'Could not upload the draft installer.' }
           } else {
-            gh release create $tag $asset --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --draft --prerelease --title 'X16 For All Time 1.0.9 — Bundled Programs Draft' --notes-file $notesFile
+            gh release create $tag $asset --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --draft --prerelease --title 'X16 For All Time 1.0.9 — Servers Restored Draft' --notes-file $notesFile
             if ($LASTEXITCODE -ne 0) { throw 'Could not create the draft release.' }
           }
           $url = gh release view $tag --repo $env:GITHUB_REPOSITORY --json url --jq .url

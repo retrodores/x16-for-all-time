@@ -59,7 +59,7 @@ namespace CommanderX16
                 AutoSize = true, ForeColor = Navy, Margin = Padding.Empty
             };
             var header = Table();
-            header.ColumnCount = 3;
+            header.ColumnCount = 4;
             header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
@@ -72,13 +72,16 @@ namespace CommanderX16
             folders.Click += (sender, args) => folderMenu.Show(folders, new Point(0, folders.Height));
             folders.Disposed += (sender, args) => folderMenu.Dispose();
             header.Controls.Add(folders, 1, 0);
-            header.Controls.Add(about, 2, 0);
+            header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            header.Controls.Add(runLocal, 2, 0);
+            header.Controls.Add(about, 3, 0);
             AddRow(layout, header);
             var start = new TabPage("Favorites") { Padding = new Padding(12) };
             var catalogPage = new TabPage("X16 Files") { Padding = new Padding(12) };
             var kitPage = new TabPage("SD Card Kit") { Padding = new Padding(12) };
             var historyPage = new TabPage("History") { Padding = new Padding(12) };
-            pages.TabPages.AddRange(new[] { start, catalogPage, kitPage, historyPage, emulatorPage });
+            var serversPage = new TabPage("Servers") { Padding = new Padding(12) };
+            pages.TabPages.AddRange(new[] { start, catalogPage, kitPage, emulatorPage, historyPage, serversPage });
             pages.Selecting += (sender, args) => args.Cancel = args.TabPage?.Enabled == false;
             pages.DrawItem += (sender, args) =>
             {
@@ -97,6 +100,7 @@ namespace CommanderX16
             BuildCatalogPage(catalogPage, pages, start);
             BuildKitPage(kitPage, pages, start);
             BuildHistoryPage(historyPage);
+            BuildServersPage(serversPage);
 
             var emulatorBody = Table();
             emulatorPage.Controls.Add(emulatorBody);

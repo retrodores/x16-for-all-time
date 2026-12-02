@@ -66,7 +66,6 @@ namespace CommanderX16
             toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             toolbar.Controls.Add(Flow(Button("Add a local program…", () =>
                 EditLaunchSettings(new ProgramEntry(), "Add a local program", create: true)), browsePrograms, startDefaults), 0, 0);
-            toolbar.Controls.Add(Flow(runLocal), 1, 0);
             AddRow(startBody, toolbar);
             browsePrograms.Click += (sender, args) => tabs.SelectedTab = catalogPage;
             startMenu.BackColor = SystemColors.Window;
