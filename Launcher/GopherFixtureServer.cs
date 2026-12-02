@@ -115,27 +115,27 @@ namespace CommanderX16
         [DataContract]
         private sealed class Fixture
         {
-            [DataMember(Name = "schema_version")] public int Schema;
-            [DataMember(Name = "fixture_version")] public int Version;
-            [DataMember(Name = "selector_ending")] public string Ending;
-            [DataMember(Name = "routes")] public Dictionary<string, Route> Routes;
-            [DataMember(Name = "bodies")] public Dictionary<string, Body> Bodies;
+            [DataMember(Name = "schema_version")] public int Schema { get; set; }
+            [DataMember(Name = "fixture_version")] public int Version { get; set; }
+            [DataMember(Name = "selector_ending")] public string Ending { get; set; }
+            [DataMember(Name = "routes")] public Dictionary<string, Route> Routes { get; set; }
+            [DataMember(Name = "bodies")] public Dictionary<string, Body> Bodies { get; set; }
         }
 
         [DataContract]
         private sealed class Route
         {
-            [DataMember(Name = "body")] public string Body;
-            [DataMember(Name = "first_bytes")] public int FirstBytes;
-            [DataMember(Name = "gap_ms")] public int Gap;
-            [DataMember(Name = "initial_delay_ms")] public int InitialDelay;
-            [DataMember(Name = "close_delay_ms")] public int CloseDelay;
+            [DataMember(Name = "body")] public string Body { get; set; }
+            [DataMember(Name = "first_bytes")] public int FirstBytes { get; set; }
+            [DataMember(Name = "gap_ms")] public int Gap { get; set; }
+            [DataMember(Name = "initial_delay_ms")] public int InitialDelay { get; set; }
+            [DataMember(Name = "close_delay_ms")] public int CloseDelay { get; set; }
         }
 
         [DataContract]
         private sealed class Body
         {
-            [DataMember(Name = "ascii")] public string Text;
+            [DataMember(Name = "ascii")] public string Text { get; set; }
         }
     }
 }

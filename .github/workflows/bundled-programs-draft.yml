@@ -44,7 +44,9 @@ jobs:
             throw 'The previous launcher was not installed in the test folder.'
           }
 
-          $priorAsset = gh api "repos/$env:GITHUB_REPOSITORY/releases" --paginate --jq '.[] | select(.html_url | endswith("untagged-77d4c98399501816bc62")) | .assets[] | select(.name == "X16ForAllTime-1.0.9-BundledPrograms-Draft-Setup.exe") | .id'
+          $releases = gh api "repos/$env:GITHUB_REPOSITORY/releases?per_page=100" | ConvertFrom-Json
+          $priorRelease = $releases | Where-Object { $_.html_url.EndsWith('/untagged-77d4c98399501816bc62') }
+          $priorAsset = ($priorRelease.assets | Where-Object name -eq 'X16ForAllTime-1.0.9-BundledPrograms-Draft-Setup.exe').id
           if ($LASTEXITCODE -ne 0 -or !$priorAsset) { throw 'Could not find the previous 1.0.9 draft installer.' }
           $priorSetup = Join-Path $env:RUNNER_TEMP 'previous-1.0.9-Setup.exe'
           Invoke-WebRequest -UseBasicParsing -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/assets/$priorAsset" -Headers @{
@@ -160,7 +162,7 @@ jobs:
                 throw 'The installed listener did not write the fixture transcript.'
               }
               Write-Host 'Verified restored tabs, listener probe, tab switching and transcript after the upgrade.'
-            } finally { $form.Dispose() }
+            } finally { $form.Close(); $form.Dispose() }
           } finally { $store.Dispose() }
 
           $kit = Join-Path $installDir 'DiagnosticKits\Gopher'
