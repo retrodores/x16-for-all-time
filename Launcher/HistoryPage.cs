@@ -103,6 +103,8 @@ namespace CommanderX16
         {
             var menu = new ContextMenuStrip();
             var replay = menu.Items.Add("Run again", null, async (sender, args) => await ReplayHistory(SelectedHistory));
+            var runAnother = menu.Items.Add("Run another program from this folder…", null,
+                async (sender, args) => await RunAnotherFromHistory(SelectedHistory));
             var openRun = menu.Items.Add("Open run folder", null, (sender, args) =>
                 Attempt(() => OpenRunDirectory(SelectedHistory.EffectiveCommand.WorkingDirectory)));
             var openHost = menu.Items.Add("Open host filesystem folder", null, (sender, args) =>
@@ -114,6 +116,7 @@ namespace CommanderX16
                 var entry = SelectedHistory;
                 args.Cancel = entry == null;
                 replay.Enabled = entry != null && !launching;
+                runAnother.Enabled = !launching && Directory.Exists(entry?.EffectiveCommand?.WorkingDirectory);
                 openRun.Enabled = copyCommand.Enabled = entry?.EffectiveCommand != null;
                 openHost.Visible = HistoryHostFolder(entry?.EffectiveCommand) != null;
             };
@@ -204,6 +207,51 @@ namespace CommanderX16
             catch (Exception error)
             {
                 LauncherDialogs.Message(this, error.Message, "Could not save launch history");
+            }
+        }
+
+        private async Task RunAnotherFromHistory(RunHistoryEntry entry)
+        {
+            var command = entry?.EffectiveCommand;
+            var folder = command?.WorkingDirectory;
+            if (launching || !Directory.Exists(folder)) return;
+
+            var path = LauncherDialogs.PickProgram(this, folder, includeZip: false);
+            if (path == null) return;
+            if (!Launch.IsProgramFile(path) || !Same(Path.GetDirectoryName(path), folder))
+            {
+                LauncherDialogs.Message(this, "Choose a PRG or BAS file in this run folder." +
+                    Environment.NewLine + folder, "Run from History");
+                return;
+            }
+
+            launching = true;
+            RefreshPreview();
+            UpdateHistorySelection();
+            try
+            {
+                var kitRoot = ReferenceEquals(command, entry.RestoredCommand) ? entry.RestoredKitRoot : entry.KitRoot;
+                var request = PrepareRunOnce(path, null, out var emulator, out var options, kitRoot, history: entry);
+                if (request == null) return;
+
+                historyStatus.Text = "Starting emulator…";
+                var run = new RunHistoryEntry
+                {
+                    Name = Path.GetFileNameWithoutExtension(path), Path = path, Mode = "Run once", KitRoot = kitRoot
+                };
+                await StartPreparedProgram(request, message => historyStatus.Text = message,
+                    entry: run.WithSettings(emulator, options));
+            }
+            catch (Exception error)
+            {
+                historyStatus.Text = "Could not run program";
+                LauncherDialogs.Message(this, error.Message, "Run from History");
+            }
+            finally
+            {
+                launching = false;
+                RefreshPreview();
+                UpdateHistorySelection();
             }
         }
 

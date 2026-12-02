@@ -56,12 +56,13 @@ namespace CommanderX16
         internal static bool OfferBrowser(Form owner, string message, string title) =>
             ShowMessage(owner, message, title, "&Open in browser", "Close") == DialogResult.Yes;
 
-        internal static string PickProgram(Form owner, string initialDirectory = null)
+        internal static string PickProgram(Form owner, string initialDirectory = null, bool includeZip = true)
         {
             using (var dialog = new OpenFileDialog
             {
                 InitialDirectory = Directory.Exists(initialDirectory) ? initialDirectory : "",
-                Filter = "Commander X16 programs (*.prg;*.bas;*.zip)|*.prg;*.bas;*.zip"
+                Filter = includeZip ? "Commander X16 programs (*.prg;*.bas;*.zip)|*.prg;*.bas;*.zip" :
+                    "Commander X16 programs (*.prg;*.bas)|*.prg;*.bas"
             })
                 return dialog.ShowDialog(owner) == DialogResult.OK ? dialog.FileName : null;
         }

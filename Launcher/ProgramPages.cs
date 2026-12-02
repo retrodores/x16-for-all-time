@@ -796,16 +796,24 @@ namespace CommanderX16
         }
 
         private Request PrepareRunOnce(string path, ProgramEntry installed, out Emulator emulator, out Profile options,
-            string kitRoot = null, string gifDirectory = null)
+            string kitRoot = null, string gifDirectory = null, RunHistoryEntry history = null)
         {
-            emulator = store.Data.FindEmulator(store.Data.RunOnceEmulatorId);
-            options = store.Data.RunOnceOptions;
-            bool recalled = options != null && File.Exists(emulator?.Exe);
-            if (!recalled) emulator = store.Data.ResolveLaunch(installed, out options);
+            emulator = history?.Emulator;
+            options = history?.Options;
+            bool useHistory = options != null && File.Exists(emulator?.Exe);
+            bool recalled = false;
+            if (!useHistory)
+            {
+                emulator = store.Data.FindEmulator(store.Data.RunOnceEmulatorId);
+                options = store.Data.RunOnceOptions;
+                recalled = options != null && File.Exists(emulator?.Exe);
+                if (!recalled) emulator = store.Data.ResolveLaunch(installed, out options);
+            }
             if (emulator == null) throw new InvalidOperationException(MissingLaunchSetup());
 
             using (var dialog = new LaunchSettingsForm(store.Data, "Run once", emulator, options,
-                runOncePath: path, recalledRunOnce: recalled, gifDirectory: gifDirectory, runOnceKitRoot: kitRoot))
+                runOncePath: path, recalledRunOnce: recalled, gifDirectory: gifDirectory, runOnceKitRoot: kitRoot,
+                runOnceSettingsLabel: useHistory ? "Recorded History settings" : null))
             {
                 if (LauncherDialogs.Show(dialog, this) != DialogResult.OK) return null;
                 emulator = dialog.Emulator;

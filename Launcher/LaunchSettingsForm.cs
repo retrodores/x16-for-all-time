@@ -24,6 +24,7 @@ namespace CommanderX16
         private readonly string gifDirectory;
         private readonly string runOnceKitRoot;
         private readonly bool recalledRunOnce;
+        private readonly string runOnceSettingsLabel;
         private readonly ComboBox builds = Combo(), profiles = ProfileCombo();
         private readonly ComboBox cpu = OptionsFor(HardwareOptions.Cpu, HardwareOptions.CpuName);
         private readonly ComboBox mhz = OptionsFor(HardwareOptions.Clock,
@@ -57,7 +58,8 @@ namespace CommanderX16
 
         public LaunchSettingsForm(Settings settings, string title, Emulator selected, Profile savedOptions,
             ProgramEntry program = null, string profileName = null, string profileId = null, string clearAction = null,
-            string runOncePath = null, bool recalledRunOnce = false, string gifDirectory = null, string runOnceKitRoot = null)
+            string runOncePath = null, bool recalledRunOnce = false, string gifDirectory = null, string runOnceKitRoot = null,
+            string runOnceSettingsLabel = null)
         {
             this.settings = settings;
             this.program = program;
@@ -68,6 +70,7 @@ namespace CommanderX16
             this.gifDirectory = gifDirectory;
             this.runOnceKitRoot = runOnceKitRoot;
             this.recalledRunOnce = recalledRunOnce;
+            this.runOnceSettingsLabel = runOnceSettingsLabel;
             editingStartDefaults = program == null && !fixedBuild && runOncePath == null;
             this.savedOptions = savedOptions;
             preserveUnassignedOptions = program != null && selected == null && savedOptions != null;
@@ -150,10 +153,16 @@ namespace CommanderX16
             };
             launchFields.Enabled = !UseStartDefaults;
 
-            var available = settings.Emulators.Where(emulator => runOncePath == null || File.Exists(emulator.Exe)).ToArray();
-            builds.Items.AddRange(available);
+            var available = settings.Emulators.Where(emulator => runOncePath == null || File.Exists(emulator.Exe)).ToList();
+            if (runOnceSettingsLabel != null)
+            {
+                int recorded = available.FindIndex(emulator => emulator.Id == selected.Id);
+                if (recorded >= 0) available[recorded] = selected;
+                else available.Insert(0, selected);
+            }
+            builds.Items.AddRange(available.ToArray());
             builds.Enabled = !fixedBuild;
-            int index = Array.FindIndex(available, emulator => emulator.Id == selected?.Id);
+            int index = available.FindIndex(emulator => emulator.Id == selected?.Id);
             if (index >= 0) builds.SelectedIndex = index;
             builds.SelectedIndexChanged += (sender, args) => LoadBuild();
             profiles.SelectedIndexChanged += (sender, args) =>
@@ -195,8 +204,8 @@ namespace CommanderX16
         }
 
         private bool HasSavedSettings => savedOptions != null && Emulator?.Id == initialEmulator?.Id;
-        private string SavedSettingsLabel => runOncePath != null ? (recalledRunOnce ? "Last Run once settings" : "Favorites launch settings") :
-            editingStartDefaults ? "Saved Favorites settings" : "Saved settings";
+        private string SavedSettingsLabel => runOnceSettingsLabel ?? (runOncePath != null ? (recalledRunOnce ? "Last Run once settings" : "Favorites launch settings") :
+            editingStartDefaults ? "Saved Favorites settings" : "Saved settings");
         private string BuiltInSettingsLabel => editingStartDefaults ? "Built-in emulator defaults" : "Emulator defaults";
 
         private void RefreshProfiles(bool preferDefault = false)
