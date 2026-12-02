@@ -4,6 +4,8 @@ using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Linq;
+using System.Net;
+using System.Text;
 using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
 using System.Security.Cryptography;
@@ -13,13 +15,13 @@ namespace CommanderX16
 {
     internal sealed class BundledKitsForm : Form
     {
-        internal static void Show(Form owner)
+        internal static void Show(Form owner, IPEndPoint hardwareEndpoint = null)
         {
-            using (var form = new BundledKitsForm())
+            using (var form = new BundledKitsForm(hardwareEndpoint))
                 form.ShowDialog(owner);
         }
 
-        private BundledKitsForm()
+        private BundledKitsForm(IPEndPoint hardwareEndpoint)
         {
             Text = "Bundled programs";
             Font = new Font("Segoe UI", 10);
@@ -27,7 +29,7 @@ namespace CommanderX16
             ClientSize = new Size(780, 360);
             StartPosition = FormStartPosition.CenterParent;
 
-            var root = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "DiagnosticKits");
+            var root = Path.Combine(Path.GetDirectoryName(typeof(BundledKitsForm).Assembly.Location), "DiagnosticKits");
             if (!Directory.Exists(root))
                 throw new DirectoryNotFoundException("The bundled programs folder is missing. Repair the launcher installation.");
             var kits = Directory.EnumerateDirectories(root)
@@ -53,7 +55,7 @@ namespace CommanderX16
             CancelButton = close;
             MainForm.AddRow(body, MainForm.Flow(
                 MainForm.Button("Open bundled files", () => Try(() => OpenFolder(CurrentKit().DirectoryPath))),
-                MainForm.Button("Copy kit to SD card or folder…", () => Try(() => CopyKit(CurrentKit()))),
+                MainForm.Button("Copy kit to SD card or folder…", () => Try(() => CopyKit(CurrentKit(), hardwareEndpoint))),
                 close));
 
             programPicker.SelectedIndexChanged += (sender, args) =>
@@ -64,7 +66,8 @@ namespace CommanderX16
                     "Companion files: " + string.Join(", ", kit.Companions) + Environment.NewLine +
                     "Emulator: " + kit.Emulator + Environment.NewLine +
                     "Fixture version: " + kit.FixtureVersion + Environment.NewLine +
-                    "Source commit: " + kit.SourceCommit;
+                    "Source commit: " + kit.SourceCommit +
+                    (kit.SourcePatch == null ? "" : Environment.NewLine + "Source patch: " + kit.SourcePatch);
             };
             kitPicker.SelectedIndexChanged += (sender, args) =>
             {
@@ -85,7 +88,7 @@ namespace CommanderX16
         private static void OpenFolder(string path) =>
             Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
 
-        private void CopyKit(BundledKit kit)
+        private void CopyKit(BundledKit kit, IPEndPoint hardwareEndpoint)
         {
             using (var picker = new FolderBrowserDialog { Description = "Choose an SD card or a folder for the kit" })
             {
@@ -109,6 +112,10 @@ namespace CommanderX16
                     return;
 
                 BundledKit.CopyTo(destination, files);
+                if (hardwareEndpoint != null && kit.ExportFolder == "GOPHER" &&
+                    LauncherDialogs.Confirm(this, "Write @" + hardwareEndpoint + " to FIXTURE.CFG in " +
+                        destination + "? This replaces any existing FIXTURE.CFG there.", "Configure the physical X16"))
+                    BundledKit.WriteFixtureConfig(destination, hardwareEndpoint);
                 if (LauncherDialogs.Confirm(this, "Kit ready in " + destination + ". Open destination?", "Copy complete"))
                     OpenFolder(destination);
             }
@@ -127,6 +134,8 @@ namespace CommanderX16
         public string[] Companions => manifest.Companions;
         public string SourceCommit => source.Commit;
         public int FixtureVersion => source.FixtureVersion;
+        internal string KitRevision => source.Hashes["x16net.bin"].Substring(0, 12);
+        internal string SourcePatch => source.SourcePatch;
         public string Description(string program) => manifest.Programs[program];
 
         public BundledKit(string directory)
@@ -142,12 +151,14 @@ namespace CommanderX16
 
         public override string ToString() => Name;
 
-        internal Dictionary<string, byte[]> ReadExportFiles()
+        internal Dictionary<string, byte[]> ReadExportFiles() => ReadVerifiedFiles(Programs.Concat(Companions).Concat(manifest.Documentation));
+
+        internal Dictionary<string, byte[]> ReadVerifiedFiles(IEnumerable<string> names)
         {
             var files = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
             using (var sha = SHA256.Create())
             {
-                foreach (var name in Programs.Concat(Companions).Concat(manifest.Documentation))
+                foreach (var name in names)
                 {
                     CheckFileName(name);
                     var bytes = File.ReadAllBytes(Path.Combine(DirectoryPath, name));
@@ -192,6 +203,19 @@ namespace CommanderX16
             }
         }
 
+        internal static void WriteFixtureConfig(string folder, IPEndPoint endpoint)
+        {
+            var path = Path.Combine(folder, "FIXTURE.CFG");
+            var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                File.WriteAllText(temporary, "@" + endpoint + "\r\n", Encoding.ASCII);
+                if (File.Exists(path)) File.Replace(temporary, path, null);
+                else File.Move(temporary, path);
+            }
+            finally { File.Delete(temporary); }
+        }
+
         private static void CheckFileName(string name)
         {
             if (string.IsNullOrWhiteSpace(name) || name == "." || name == ".." ||
@@ -221,6 +245,7 @@ namespace CommanderX16
         private sealed class KitSource
         {
             [DataMember(Name = "commit")] public string Commit { get; set; }
+            [DataMember(Name = "source_patch")] public string SourcePatch { get; set; }
             [DataMember(Name = "fixture_version")] public int FixtureVersion { get; set; }
             [DataMember(Name = "sha256")] public Dictionary<string, string> Hashes { get; set; }
         }

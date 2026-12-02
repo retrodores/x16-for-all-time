@@ -3,7 +3,6 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Sockets;
-using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
@@ -27,7 +26,8 @@ namespace CommanderX16
             var endpoint = new Label { Text = "Stopped", AutoSize = true };
             endpoint.AccessibleName = "Gopher endpoint";
             var status = new Label { AutoSize = true, Name = "GopherStatus" };
-            var paths = new TextBox { ReadOnly = true, Dock = DockStyle.Fill };
+            var paths = new TextBox { ReadOnly = true, Dock = DockStyle.Fill, Name = "GopherOutputPath" };
+            var kitStatus = new Label { AutoSize = true, Name = "GopherKitStatus" };
             var program = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
             program.Items.AddRange(new object[] { "GTIMING.PRG", "GDIAG.PRG", "GCOMPARE.PRG", "GOPHER.PRG" });
             program.SelectedIndex = 0;
@@ -54,10 +54,19 @@ namespace CommanderX16
                 stop.Enabled = copyEndpoint.Enabled = config.Enabled = listening;
                 output.Enabled = gopherOutput != null && Directory.Exists(gopherOutput);
                 runDiagnostic.Enabled = !launching;
-                runDiagnostic.Text = listening ? "Run" : "Start and run";
+                runDiagnostic.Text = listening ? "Run diagnostic" : "Start and run";
                 endpoint.Text = listening ? gopher.Endpoint + "   ·   Fixture v" + gopher.Version : "Stopped";
-                paths.Text = gopherOutput ?? gopherKit ?? BundledGopher;
                 retry.Enabled = lastAction != null;
+                try
+                {
+                    paths.Text = listening ? gopherOutput : ResolveGopherOutput();
+                    kitStatus.Text = gopherKit == null ? "Bundled kit · Gopher fixture v1" : DescribeExternalGopherKit();
+                }
+                catch (Exception error)
+                {
+                    paths.Text = gopherKit ?? "";
+                    kitStatus.Text = error.Message;
+                }
             }
 
             void Log(string line)
@@ -91,8 +100,7 @@ namespace CommanderX16
                     bind.AddressFamily != AddressFamily.InterNetwork || bind.Equals(IPAddress.Any)))
                     throw new InvalidOperationException("Enter the PC's LAN IPv4 address.");
                 gopherOutput = PrepareGopherOutput();
-                string fixture = Path.Combine(gopherOutput, "fixture.json");
-                if (!File.Exists(fixture)) fixture = Path.Combine(BundledGopher, "fixture.json");
+                string fixture = Path.Combine(BundledGopher, "fixture.json");
                 gopherTranscript = Path.Combine(gopherOutput,
                     "Gopher-" + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff") + "-" + Guid.NewGuid().ToString("N") + ".log");
                 using (File.Open(gopherTranscript, FileMode.CreateNew, FileAccess.Write)) { }
@@ -103,16 +111,8 @@ namespace CommanderX16
 
             void WriteConfig()
             {
-                var path = Path.Combine(gopherOutput, "FIXTURE.CFG");
-                var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-                try
-                {
-                    File.WriteAllText(temporary, "@" + gopher.Endpoint + "\r\n", Encoding.ASCII);
-                    if (File.Exists(path)) File.Replace(temporary, path, null);
-                    else File.Move(temporary, path);
-                }
-                finally { File.Delete(temporary); }
-                status.Text = "Wrote " + path;
+                BundledKit.WriteFixtureConfig(gopherOutput, gopher.Endpoint);
+                status.Text = "Wrote " + Path.Combine(gopherOutput, "FIXTURE.CFG");
             }
 
             async Task Execute(Func<Task> action, string operation)
@@ -196,9 +196,12 @@ namespace CommanderX16
             AddRow(body, Pair("LAN IPv4", address));
             AddRow(body, Flow(endpoint, copyEndpoint));
             AddRow(body, Pair("Diagnostic", program, runDiagnostic));
-            AddRow(body, Pair("Kit / output folder", paths));
+            AddRow(body, Pair("Output folder", paths));
+            AddRow(body, kitStatus);
+            WrapText(kitStatus, body);
             AddRow(body, Flow(output, existing, bundled, config));
-            AddRow(body, Flow(Button("Bundled programs…", () => Attempt(() => BundledKitsForm.Show(this))),
+            AddRow(body, Flow(Button("Bundled programs…", () => Attempt(() => BundledKitsForm.Show(this,
+                    gopher != null && !IPAddress.IsLoopback(gopher.Endpoint.Address) ? gopher.Endpoint : null))),
                 Button("Copy all", () => Attempt(() => { if (transcript.TextLength > 0) Clipboard.SetText(transcript.Text); })), autoScroll));
             AddRow(body, transcript, SizeType.Percent, 100);
             AddRow(body, Flow(status, retry));
@@ -211,19 +214,39 @@ namespace CommanderX16
             gopher = null;
         }
 
-        private string PrepareGopherOutput()
+        private string DescribeExternalGopherKit()
+        {
+            var kit = new BundledKit(BundledGopher);
+            var files = kit.ReadVerifiedFiles(kit.Programs.Concat(kit.Companions).Concat(new[] { "fixture.json" }));
+            var differences = files.Where(file =>
+            {
+                var path = Path.Combine(gopherKit, file.Key);
+                if (!File.Exists(path)) return file.Key != "fixture.json";
+                return !File.ReadAllBytes(path).SequenceEqual(file.Value);
+            }).Select(file => file.Key).ToArray();
+            if (differences.Length == 0) return "External kit · Matches bundled programs";
+            return "External kit differs from bundled files (" + string.Join(", ", differences) +
+                "). Stop the server and choose Use bundled kit to run the updated diagnostics.";
+        }
+
+        private string ResolveGopherOutput(bool prepare = false)
         {
             if (gopherKit != null) return gopherKit;
             var kit = new BundledKit(BundledGopher);
             var files = kit.ReadExportFiles();
-            files.Add("fixture.json", File.ReadAllBytes(Path.Combine(BundledGopher, "fixture.json")));
+            files.Add("fixture.json", kit.ReadVerifiedFiles(new[] { "fixture.json" })["fixture.json"]);
             var path = Path.Combine(RunFoldersRoot, "Gopher diagnostics");
             if (BundledKit.Conflicts(path, files).Length != 0)
-                path = NewRunDirectory(RunFoldersRoot, "Gopher diagnostics");
-            if (gopherOutput != null && BundledKit.Conflicts(gopherOutput, files).Length == 0)
-                path = gopherOutput;
-            BundledKit.CopyTo(path, files);
+            {
+                var revised = path + " " + kit.KitRevision;
+                path = revised;
+                for (int suffix = 2; BundledKit.Conflicts(path, files).Length != 0; suffix++)
+                    path = revised + "-" + suffix;
+            }
+            if (prepare) BundledKit.CopyTo(path, files);
             return path;
         }
+
+        private string PrepareGopherOutput() => ResolveGopherOutput(prepare: true);
     }
 }

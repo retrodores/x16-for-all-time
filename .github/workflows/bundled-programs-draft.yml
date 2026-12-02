@@ -1,4 +1,4 @@
-name: Build Servers restoration draft
+name: Build Gopher diagnostics draft
 
 on:
   push:
@@ -19,7 +19,7 @@ jobs:
       - name: Check out the previous draft source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: 67cde19de8398f5622d851d42abc1e4a78060b7e
+          ref: f4f4f858e05a208c897c818bd81274cb461a2881
           path: previous-draft
           persist-credentials: false
       - uses: microsoft/setup-msbuild@6fb02220983dee41ce7ae257b6f4d8f9bf5ed4ce
@@ -28,7 +28,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           .\Build.ps1
-          $installer = Join-Path $PWD 'dist\X16ForAllTime-1.0.9-Servers-Restored-Draft-Setup.exe'
+          $installer = Join-Path $PWD 'dist\X16ForAllTime-1.0.9-Gopher-Diagnostics-Draft-Setup.exe'
           $installDir = Join-Path $env:RUNNER_TEMP 'existing-custom-launcher'
           $oldSetup = Join-Path $env:RUNNER_TEMP 'X16ForAllTime-1.0.8-Setup.exe'
           Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/retrodores/x16-for-all-time/releases/download/v1.0.8/X16ForAllTime-1.0.8-Setup.exe' -OutFile $oldSetup
@@ -49,9 +49,9 @@ jobs:
           }
 
           .\previous-draft\Build.ps1
-          $priorSetup = Join-Path $PWD 'previous-draft\dist\X16ForAllTime-1.0.9-BundledPrograms-Draft-Setup.exe'
+          $priorSetup = Join-Path $PWD 'previous-draft\dist\X16ForAllTime-1.0.9-Servers-Restored-Draft-Setup.exe'
           Install-Launcher $priorSetup @() 'previous-draft.log'
-          if ((Get-Item $installedExe).VersionInfo.FileVersion -ne '1.0.9.0') {
+          if ((Get-Item $installedExe).VersionInfo.FileVersion -ne '1.0.9.1') {
             throw 'The previous draft was not installed in the test folder.'
           }
 
@@ -79,6 +79,15 @@ jobs:
           } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $settingsFile -Encoding ASCII
           $settingsHash = (Get-FileHash $settingsFile).Hash
           $emulatorHash = (Get-FileHash $emulatorFile).Hash
+
+          $previousOutput = Join-Path $env:RUNNER_TEMP 'fixture-runs\Gopher diagnostics'
+          $null = New-Item -ItemType Directory -Force -Path $previousOutput
+          $previousKit = Join-Path $installDir 'DiagnosticKits\Gopher'
+          Copy-Item (Join-Path $previousKit '*') $previousOutput
+          $oldJournal = Join-Path $previousOutput 'TIMING.LOG'
+          [IO.File]::WriteAllText($oldJournal, 'previous journal')
+          $oldJournalHash = (Get-FileHash $oldJournal).Hash
+          $oldProgramHash = (Get-FileHash (Join-Path $previousOutput 'GTIMING.PRG')).Hash
 
           Install-Launcher $installer @() 'upgrade-launcher.log'
           if ((Get-FileHash $settingsFile).Hash -ne $settingsHash -or (Get-FileHash $emulatorFile).Hash -ne $emulatorHash) {
@@ -140,6 +149,13 @@ jobs:
               $tabs.SelectedIndex = 5
               [Windows.Forms.Application]::DoEvents()
               $page = $tabs.SelectedTab
+              $outputBox = $page.Controls.Find('GopherOutputPath', $true)[0]
+              $newOutput = $outputBox.Text
+              if ($newOutput -eq $previousOutput -or !$newOutput.StartsWith($previousOutput)) {
+                throw 'The previous Gopher kit was not assigned a separate output folder.'
+              }
+              if (!(Find-Control $page 'Button' ('Bundled programs' + [char]0x2026))) { throw 'Bundled programs is missing.' }
+              if (!(Find-Control $page 'Button' 'Start and run')) { throw 'Start and run is missing.' }
               $start = Find-Control $page 'Button' 'Start'
               $start.PerformClick()
               [Windows.Forms.Application]::DoEvents()
@@ -149,6 +165,34 @@ jobs:
                 throw "Starting the fixture from the Servers tab failed. $status"
               }
               $port = $server.GetType().GetProperty('Endpoint', 36).GetValue($server).Port
+              (Find-Control $page 'Button' ('Write FIXTURE.CFG' + [char]0x2026)).PerformClick()
+              if ((Get-Content (Join-Path $newOutput 'FIXTURE.CFG') -Raw).Trim() -ne "@127.0.0.1:$port") { throw 'Wrong fixture config.' }
+              if (!(Find-Control $page 'Button' 'Run diagnostic')) { throw 'Run diagnostic is missing.' }
+              if (!(Find-Control $page 'Button' 'Open output folder').Enabled) { throw 'Output folder is unavailable.' }
+              $installedKit = Join-Path $installDir 'DiagnosticKits\Gopher'
+              $manifest = Get-Content (Join-Path $installedKit 'source.json') -Raw | ConvertFrom-Json
+              $exportRoot = Join-Path $env:RUNNER_TEMP 'sd-export\GOPHER'
+              $kitType = $assembly.GetType('CommanderX16.BundledKit', $true)
+              $kit = [Activator]::CreateInstance($kitType, [object[]] @($installedKit))
+              $exportFiles = $kitType.GetMethod('ReadExportFiles', 36).Invoke($kit, $null)
+              $kitType.GetMethod('CopyTo', 40).Invoke($null, [object[]] @($exportRoot, $exportFiles))
+              $endpoint = [Net.IPEndPoint]::new([Net.IPAddress]::Parse('192.0.2.10'), $port)
+              $kitType.GetMethod('WriteFixtureConfig', 40).Invoke($null, [object[]] @($exportRoot, $endpoint))
+              if ((Get-Content (Join-Path $exportRoot 'FIXTURE.CFG') -Raw).Trim() -ne "@192.0.2.10:$port") {
+                throw 'Wrong exported hardware config.'
+              }
+              foreach ($file in @('GTIMING.PRG','GDIAG.PRG','GCOMPARE.PRG','GOPHER.PRG','x16net.bin')) {
+                $expected = $manifest.sha256.PSObject.Properties[$file].Value
+                if ((Get-FileHash (Join-Path $newOutput $file)).Hash -ne $expected -or
+                    (Get-FileHash (Join-Path $exportRoot $file)).Hash -ne $expected) {
+                  throw "Updated $file differs in the run folder or SD export."
+                }
+              }
+              if ((Get-FileHash (Join-Path $newOutput 'fixture.json')).Hash -ne $manifest.sha256.'fixture.json' -or
+                  (Get-FileHash $oldJournal).Hash -ne $oldJournalHash -or
+                  (Get-FileHash (Join-Path $previousOutput 'GTIMING.PRG')).Hash -ne $oldProgramHash) {
+                throw 'The fixture or previous run files were changed.'
+              }
               Test-Probe $port
               $tabs.SelectedIndex = 4
               [Windows.Forms.Application]::DoEvents()
@@ -157,11 +201,11 @@ jobs:
               Test-Probe $port
               (Find-Control $page 'Button' 'Stop').PerformClick()
               [Windows.Forms.Application]::DoEvents()
-              $transcript = Get-ChildItem (Join-Path $env:RUNNER_TEMP 'fixture-runs') -Recurse -Filter 'Gopher-*.log'
+              $transcript = Get-ChildItem $newOutput -Filter 'Gopher-*.log'
               if (!(Select-String -LiteralPath $transcript.FullName -SimpleMatch '40 bytes written')) {
                 throw 'The installed listener did not write the fixture transcript.'
               }
-              Write-Host 'Verified restored tabs, listener probe, tab switching and transcript after the upgrade.'
+              Write-Host 'Verified upgraded kit, separate run folder, preserved prior files, export, config and listener transcript.'
             } finally { $form.Close(); $form.Dispose() }
           } finally { $store.Dispose() }
 
@@ -174,7 +218,7 @@ jobs:
           }
           $null = Get-Content (Join-Path $kit 'launcher-kit.json') -Raw | ConvertFrom-Json
           $exe = Get-Item (Join-Path $installDir 'X16ForAllTime.exe')
-          if ($exe.VersionInfo.FileVersion -ne '1.0.9.1') { throw 'Unexpected installed version.' }
+          if ($exe.VersionInfo.FileVersion -ne '1.0.9.2') { throw 'Unexpected installed version.' }
           Get-FileHash $installer
       - name: Create the draft release
         shell: pwsh
@@ -182,18 +226,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $notes = @'
-          Restores the Servers tab and its built-in Gopher fixture. This installer upgrades your existing copy in place and retains your emulator registrations and settings.
+          Updates the paired Gopher diagnostics for strict selectors with the R49 serial overlay. This installer upgrades your existing copy in place and retains your emulator registrations and settings.
 
           Open **SD Card Kit → Bundled programs…**. Select a diagnostic to inspect its details, open the installed files, or copy the complete kit to a folder or SD card. The export keeps existing journals, archives, and configuration files.
 
-          This build contains Gopher fixture v1 and paired x16net source revision `48051633a890257c9095346971e824c88ba7e326`. The refreshed journal kit is pending.
+          The paired kit uses Gopher fixture v1. Refreshed binaries come from kit commit `46c152cf31f67d6a64e5aba380e3992aca9536ea` and include the source patch recorded in `source.json`.
 
           Requires Windows 10 or later and .NET Framework 4.8 or later.
           '@
           $notesFile = Join-Path $env:RUNNER_TEMP 'bundled-programs-draft-notes.md'
           Set-Content -LiteralPath $notesFile -Value $notes -Encoding utf8
-          $tag = 'v1.0.9-servers-restored-draft'
-          $asset = 'dist/X16ForAllTime-1.0.9-Servers-Restored-Draft-Setup.exe'
+          $tag = 'v1.0.9-gopher-diagnostics-draft'
+          $asset = 'dist/X16ForAllTime-1.0.9-Gopher-Diagnostics-Draft-Setup.exe'
           $existing = gh release view $tag --repo $env:GITHUB_REPOSITORY --json isDraft 2>$null
           if ($LASTEXITCODE -eq 0) {
             if (!(($existing | ConvertFrom-Json).isDraft)) { throw 'The release is already public.' }
@@ -202,7 +246,7 @@ jobs:
             gh release upload $tag $asset --repo $env:GITHUB_REPOSITORY --clobber
             if ($LASTEXITCODE -ne 0) { throw 'Could not upload the draft installer.' }
           } else {
-            gh release create $tag $asset --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --draft --prerelease --title 'X16 For All Time 1.0.9 — Servers Restored Draft' --notes-file $notesFile
+            gh release create $tag $asset --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --draft --prerelease --title 'X16 For All Time 1.0.9 — Gopher Diagnostics Draft' --notes-file $notesFile
             if ($LASTEXITCODE -ne 0) { throw 'Could not create the draft release.' }
           }
           $url = gh release view $tag --repo $env:GITHUB_REPOSITORY --json url --jq .url
