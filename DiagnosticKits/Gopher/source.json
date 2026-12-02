@@ -3,16 +3,17 @@
   "commit": "48051633a890257c9095346971e824c88ba7e326",
   "fixture_version": 1,
   "sha256": {
-    "GCOMPARE.PRG": "86456333e516f6f463b9f69b13630b97cbdc0901c8a24731beab8ce57565b790",
-    "GDIAG.PRG": "8d826d6df45bb5cec2cecd4402efef583f0b0c537b3510a9e66378e20c8e2886",
+    "GCOMPARE.PRG": "ec5ce29565b00b18dfc11aee02c8b43f213a5ed8d0957832f5b0a5eda9a74fa5",
+    "GDIAG.PRG": "9567ed3a51b31a995b09758f4093c786b057e6897c5e956e4d12efb0da1ac9a8",
     "GOPHER.PRG": "019faa1ba506cc272ea8628a4973f6b6ffd8811dc9855ed5acd8c98d423a111f",
-    "GTIMING.PRG": "3770a9e51775c2452a36066cd48b68afd325aee0a96413581b285a4a97efa934",
+    "GTIMING.PRG": "fdabcd05235024f795bfbf39080a0ef1987a1f48cf39f1942cd0a043509cbab0",
     "LICENSE": "012dfee11dd277259d1bf656e105e2cf6781da24536f19eaea5deab39f4b3183",
-    "START-HERE.md": "d5446abca117ede4d7f7b411e6edbd5be22567193b1e456d022ecd21ead11d96",
+    "START-HERE.md": "e1e06b54fef9eee7c1122752360539686be89a62864fe9ad0a56672a2ebc9082",
     "fixture.json": "f5a35a81a44a74a3651366dac2169da231ad8280144417920206273cca7a3b90",
     "gopher_diag_decode.py": "bc6c1ddfea4da0ac0e547caf37e267b992fb55b49bac06ba7d64b78b06e6ce37",
     "gopher_diag_fixture.pl": "af27f27f60d4751f8645d675a2262c1263fa0d47357f9562ccbe8444d7196bd5",
     "gopher_diag_fixture.py": "0d55f38e400d6d21c6e917cfdb89e5a2d03a9eeea0dc44407ba8989d8fc956fc",
-    "x16net.bin": "ca3744159781d50b89148f40926379f547cc11a4261bb1c765d63059a03ab47f"
-  }
+    "x16net.bin": "d22b795b5f810107745c62777f9a1bee8d5ba8c73a8599d5961fba1e152c5263"
+  },
+  "source_patch": "Scripts/SourcePatches/x16net-gopher-diagnostics.patch"
 }

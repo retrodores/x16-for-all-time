@@ -43,8 +43,27 @@ resume. A completed run exits if you decline. The program checks the fixture
 before changing the existing journal. A browser session appends when you
 decline to overwrite.
 
-The kit also includes `GCOMPARE.PRG` and `GDIAG.PRG`. GCOMPARE uses an
-`@host:port` line in `FIXTURE.CFG`. GDIAG can run without a local fixture.
+## Compare raw TCP with the modem's AT&G command
+
+For an emulator run in the launcher, open **Servers**, choose the bundled
+Gopher kit, select **GCOMPARE.PRG**, and run the diagnostic. The launcher
+starts the fixture listener, writes its endpoint to `FIXTURE.CFG`, and
+launches the PRG in the output folder. For a physical X16, copy the matched
+PRGs, `x16net.bin`, and `FIXTURE.CFG` to the same SD directory. Use the PC's
+LAN IPv4 address in the config for physical hardware.
+
+An `@host:port` line selects the local comparison suite in both GCOMPARE
+and GDIAG. GDIAG can run the live-site suite without that config file.
+For a fresh comparison, use a new output folder or copy the old journal
+elsewhere and choose **Y** at the overwrite prompt.
+
+The emulator comparison should report **9 recorded, 9 passed**. After
+the fixture probe, the transcript should show `/menu`, `/next`, `/gap`,
+and `/after-gap` for raw TCP, followed by the same four selectors and a
+final `/gap` for AT&G. The listener expects the leading slash on each.
+Collect `COMPARE.LOG` or `GDIAG.LOG` with the server transcript.
+Use `python gopher_diag_decode.py COMPARE.LOG` from a folder containing the
+decoder, the matching Python fixture, and `fixture.json`.
 
 ## Try the browser
 

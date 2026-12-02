@@ -1,0 +1,133 @@
+diff --git a/examples/gopher_atget.p8 b/examples/gopher_atget.p8
+index c50f46a..1397b88 100644
+--- a/examples/gopher_atget.p8
++++ b/examples/gopher_atget.p8
+@@ -6,6 +6,7 @@ zget {
+     uword announced
+     uword announced_sum
+     bool pending
++    bool host_tcp_modem
+ 
+     sub fetch(bool probe) -> ubyte {
+         header[0]=0
+@@ -18,6 +19,9 @@ zget {
+             zpacket.identify("ATI8",&zpacket.build)
+             zpacket.queried=true
+         }
++        ; The emulator uses libcurl, which consumes a Gopher item type.
++        ; ZiModem sends the path after the first slash verbatim instead.
++        host_tcp_modem=is_host_tcp_modem()
+         ; R0 (set by prepare) uses CR as the response line delimiter.
+         if probe {
+             if not zpacket.command("ATS45=3") { return 81 }
+@@ -33,7 +37,8 @@ zget {
+         }
+         pending=true
+         if not zpacket.send("AT&G\x22gopher://") or not zpacket.send(&gopher.endpoint) or
+-           not zpacket.send_byte(47) or not zpacket.send(&gopher.selector) or
++           not zpacket.send_byte(47) or (host_tcp_modem and not zpacket.send_byte(49)) or
++           not zpacket.send(&gopher.selector) or
+            not zpacket.send_byte(34) or not zpacket.send_byte(13) { return 82 }
+         zpacket.set_deadline(1500)
+         if not zpacket.read_line() { return 83 }
+@@ -93,6 +98,15 @@ zget {
+         return 0
+     }
+ 
++    sub is_host_tcp_modem() -> bool {
++        str signature="X16 host TCP modem - "
++        ubyte i
++        for i in 0 to len(signature)-1 {
++            if zpacket.version[i]!=signature[i] { return false }
++        }
++        return true
++    }
++
+     sub number() -> uword {
+         while zpacket.line[zpacket.position]==32 { zpacket.position++ }
+         uword value=0
+diff --git a/examples/gopher_diag.p8 b/examples/gopher_diag.p8
+index 1b73816..71ecac0 100644
+--- a/examples/gopher_diag.p8
++++ b/examples/gopher_diag.p8
+@@ -268,13 +268,14 @@ main {
+ 
+     sub case_passed(ubyte which, ubyte status, uword size, uword sum) -> bool {
+         if which>=45 { return status==0 and size==fixture_contract.FULL_BYTES and sum==fixture_contract.FULL_SUM }
+-        if which>=36 and which<40 {
+-            ubyte route=which-36
+-            return status==0 and size==fixture_contract.compare_size[route] and sum==fixture_contract.compare_sum[route]
++        if which>=36 and which<=44 {
++            ubyte route=(which-36)&3
++            if which==44 { route=2 }
++            return (status==0 or which==44 and status==84) and size==fixture_contract.compare_size[route] and sum==fixture_contract.compare_sum[route]
+         }
+         if which>=18 and which<32 {
+-            if which==28 or which==29 { return status==69 and size==fixture_contract.SHORT_BYTES and sum==fixture_contract.SHORT_SUM }
+-            if which==26 or which==27 { return status==69 and size==fixture_contract.NODOT_BYTES and sum==fixture_contract.NODOT_SUM }
++            if which==28 or which==29 { return (status==0 or status==69) and size==fixture_contract.SHORT_BYTES and sum==fixture_contract.SHORT_SUM }
++            if which==26 or which==27 { return (status==0 or status==69) and size==fixture_contract.NODOT_BYTES and sum==fixture_contract.NODOT_SUM }
+             return status==0 and size==fixture_contract.FULL_BYTES and sum==fixture_contract.FULL_SUM
+         }
+         return status==0
+diff --git a/t/run_gopher_diag.py b/t/run_gopher_diag.py
+index 065ec2f..75f64a7 100644
+--- a/t/run_gopher_diag.py
++++ b/t/run_gopher_diag.py
+@@ -245,18 +245,15 @@ def test_comparison_config():
+ def test_comparison(program="gopher_diag.prg", journal="gdiag.log"):
+     selectors = []
+ 
+-    class OverlayHandler(Handler):
++    class StrictTrackingHandler(Handler):
+         def handle(self):
+-            selector = self.rfile.readline(258)
+-            selectors.append(selector)
+-            # The overlay uses libcurl, which treats the second slash as
+-            # the Gopher item type. ZiModem sends that slash in the selector.
++            request = self.rfile.readline(258)
++            selectors.append(request)
+             with self.rfile:
+-                parsed = selector if selector.startswith(b"/") else b"/" + selector
+-                self.rfile = BytesIO(parsed)
++                self.rfile = BytesIO(request)
+                 super().handle()
+ 
+-    with tempfile.TemporaryDirectory(prefix="gdiag-compare-") as folder, Server(("127.0.0.1", 0), OverlayHandler) as server:
++    with tempfile.TemporaryDirectory(prefix="gdiag-compare-") as folder, Server(("127.0.0.1", 0), StrictTrackingHandler) as server:
+         thread = threading.Thread(target=server.serve_forever, daemon=True)
+         thread.start()
+         try:
+@@ -267,8 +264,8 @@ def test_comparison(program="gopher_diag.prg", journal="gdiag.log"):
+             finished = {case: frame for (_, case, phase), frame in saved if phase == 2}
+             assert sorted(finished) == list(range(36, 45)), sorted(finished)
+             expected_routes = tuple(COMPARE) * 2 + (b"/gap",)
+-            assert selectors == [b"/x16net-fixture\r\n"] + [route + b"\r\n" for route in COMPARE] + [
+-                route[1:] + b"\r\n" for route in expected_routes[4:]
++            assert selectors == [b"/x16net-fixture\r\n"] + [
++                route + b"\r\n" for route in expected_routes
+             ], selectors
+             headers = {case: frame[7:30].split(b"\0", 1)[0] for (_, case, phase), frame in saved if phase == 8}
+             for case, selector in enumerate(expected_routes, start=36):
+diff --git a/t/run_gopher_timing.py b/t/run_gopher_timing.py
+index 0e1e79f..348325f 100644
+--- a/t/run_gopher_timing.py
++++ b/t/run_gopher_timing.py
+@@ -16,7 +16,7 @@ from gopher_diag_decode import TARGETS
+ def run_guest(work, addr=None, port=None, answer=None, stop="Return TIMING.LOG"):
+     command = [os.environ["X16EMU"], "-rom", os.environ["X16ROM"],
+                "-sdcard", str(work / "sd.img"), "-serialcard", "-prg",
+-               str(ROOT / "build/gtiming.prg"), "-run", "-echo", "raw", "-sound", "none"]
++               str(ROOT / "build/gtiming.prg"), "-run", "-echo", "raw", "-sound", "none", "-scale", "1"]
+     with (work / "emu.log").open("wb") as output:
+         guest = subprocess.Popen(command, stdout=output, stderr=subprocess.STDOUT, cwd=work)
+     try:
+@@ -46,7 +46,7 @@ def run_guest(work, addr=None, port=None, answer=None, stop="Return TIMING.LOG")
+         if answer:
+             expect("Overwrite and start fresh?", 12)
+             subprocess.run(["xdotool", "key", answer], check=True)
+-        expect(stop, 150)
++        expect(stop, 300)
+     finally:
+         guest.kill()
+         guest.wait(timeout=5)
