@@ -10,7 +10,7 @@ permissions:
   contents: write
 
 jobs:
-  draft:
+  publish:
     runs-on: windows-2022
     timeout-minutes: 15
     steps:
@@ -254,3 +254,11 @@ jobs:
           $asset = 'dist/X16ForAllTime-1.0.9-Setup.exe'
           gh release create v1.0.9 $asset --target $env:GITHUB_SHA --repo $env:GITHUB_REPOSITORY --latest --title 'X16 For All Time 1.0.9' --notes-file $notesFile
           if ($LASTEXITCODE -ne 0) { throw 'Could not publish X16 For All Time 1.0.9.' }
+          $releaseJson = gh release view v1.0.9 --repo $env:GITHUB_REPOSITORY --json url,isDraft,isPrerelease,assets
+          if ($LASTEXITCODE -ne 0) { throw 'Could not verify the published release.' }
+          $release = $releaseJson | ConvertFrom-Json
+          if ($release.isDraft -or $release.isPrerelease -or
+              !(($release.assets | Where-Object name -eq 'X16ForAllTime-1.0.9-Setup.exe').size -gt 0)) {
+            throw 'The stable release or its installer is unavailable.'
+          }
+          Add-Content $env:GITHUB_STEP_SUMMARY "[X16 For All Time 1.0.9]($($release.url))"
