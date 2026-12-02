@@ -173,7 +173,8 @@ jobs:
               $manifest = Get-Content (Join-Path $installedKit 'source.json') -Raw | ConvertFrom-Json
               $exportRoot = Join-Path $env:RUNNER_TEMP 'sd-export\GOPHER'
               $kitType = $assembly.GetType('CommanderX16.BundledKit', $true)
-              $kit = [Activator]::CreateInstance($kitType, [object[]] @($installedKit))
+              $kitConstructor = $kitType.GetConstructor([type[]] @([string]))
+              $kit = $kitConstructor.Invoke([object[]] @([string] $installedKit))
               $exportFiles = $kitType.GetMethod('ReadExportFiles', 36).Invoke($kit, $null)
               $kitType.GetMethod('CopyTo', 40).Invoke($null, [object[]] @($exportRoot, $exportFiles))
               $endpoint = [Net.IPEndPoint]::new([Net.IPAddress]::Parse('192.0.2.10'), $port)
