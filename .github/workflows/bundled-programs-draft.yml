@@ -16,11 +16,15 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      - name: Check out the previous draft source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 67cde19de8398f5622d851d42abc1e4a78060b7e
+          path: previous-draft
+          persist-credentials: false
       - uses: microsoft/setup-msbuild@6fb02220983dee41ce7ae257b6f4d8f9bf5ed4ce
       - name: Verify the in-place upgrade and installed kit
         shell: powershell
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = 'Stop'
           .\Build.ps1
@@ -44,15 +48,8 @@ jobs:
             throw 'The previous launcher was not installed in the test folder.'
           }
 
-          $releases = gh api "repos/$env:GITHUB_REPOSITORY/releases?per_page=100" | ConvertFrom-Json
-          $priorRelease = $releases | Where-Object { $_.html_url.EndsWith('/untagged-77d4c98399501816bc62') }
-          $priorAsset = ($priorRelease.assets | Where-Object name -eq 'X16ForAllTime-1.0.9-BundledPrograms-Draft-Setup.exe').id
-          if ($LASTEXITCODE -ne 0 -or !$priorAsset) { throw 'Could not find the previous 1.0.9 draft installer.' }
-          $priorSetup = Join-Path $env:RUNNER_TEMP 'previous-1.0.9-Setup.exe'
-          Invoke-WebRequest -UseBasicParsing -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/assets/$priorAsset" -Headers @{
-            Authorization = "Bearer $env:GH_TOKEN"
-            Accept = 'application/octet-stream'
-          } -OutFile $priorSetup
+          .\previous-draft\Build.ps1
+          $priorSetup = Join-Path $PWD 'previous-draft\dist\X16ForAllTime-1.0.9-BundledPrograms-Draft-Setup.exe'
           Install-Launcher $priorSetup @() 'previous-draft.log'
           if ((Get-Item $installedExe).VersionInfo.FileVersion -ne '1.0.9.0') {
             throw 'The previous draft was not installed in the test folder.'
