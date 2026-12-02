@@ -27,9 +27,13 @@ namespace CommanderX16
             endpoint.AccessibleName = "Gopher endpoint";
             var status = new Label { AutoSize = true, Name = "GopherStatus" };
             var paths = new TextBox { ReadOnly = true, Dock = DockStyle.Fill, Name = "GopherOutputPath" };
+            var comparisonMode = new Label { AutoSize = true };
             var kitStatus = new Label { AutoSize = true, Name = "GopherKitStatus" };
             var program = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
             program.Items.AddRange(new object[] { "GTIMING.PRG", "GDIAG.PRG", "GCOMPARE.PRG", "GOPHER.PRG" });
+            program.SelectedIndexChanged += (sender, args) =>
+                comparisonMode.Text = (string)program.SelectedItem == "GDIAG.PRG" ||
+                    (string)program.SelectedItem == "GCOMPARE.PRG" ? "Local fixture comparison" : "";
             program.SelectedIndex = 0;
             var transcript = new TextBox { ReadOnly = true, Multiline = true, ScrollBars = ScrollBars.Both,
                 WordWrap = false, Dock = DockStyle.Fill };
@@ -199,6 +203,7 @@ namespace CommanderX16
             AddRow(body, Pair("Output folder", paths));
             AddRow(body, kitStatus);
             WrapText(kitStatus, body);
+            AddRow(body, comparisonMode);
             AddRow(body, Flow(output, existing, bundled, config));
             AddRow(body, Flow(Button("Bundled programs…", () => Attempt(() => BundledKitsForm.Show(this,
                     gopher != null && !IPAddress.IsLoopback(gopher.Endpoint.Address) ? gopher.Endpoint : null))),
