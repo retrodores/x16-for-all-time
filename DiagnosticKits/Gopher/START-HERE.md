@@ -52,8 +52,15 @@ launches the PRG in the output folder. For a physical X16, copy the matched
 PRGs, `x16net.bin`, and `FIXTURE.CFG` to the same SD directory. Use the PC's
 LAN IPv4 address in the config for physical hardware.
 
-An `@host:port` line selects the local comparison suite in both GCOMPARE
-and GDIAG. GDIAG can run the live-site suite without that config file.
+GCOMPARE uses a valid `@host:port` line in `FIXTURE.CFG` automatically.
+If the file is missing, unreadable, or invalid, enter the fixture's IP
+address or hostname and its TCP port at the prompts. If the fixture check
+fails, press **Enter** or **R** to retry, **E** to edit the endpoint, or
+**Esc** to quit. The program keeps your existing journal until a fixture
+check succeeds.
+
+For GDIAG, an `@host:port` line selects the local comparison suite.
+GDIAG can run the live-site suite without that config file.
 For a fresh comparison, use a new output folder or copy the old journal
 elsewhere and choose **Y** at the overwrite prompt.
 
