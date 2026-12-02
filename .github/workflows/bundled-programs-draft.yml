@@ -144,7 +144,10 @@ jobs:
               $start.PerformClick()
               [Windows.Forms.Application]::DoEvents()
               $server = $assembly.GetType('CommanderX16.MainForm').GetField('gopher', 36).GetValue($form)
-              if (!$server) { throw 'Starting the fixture from the Servers tab failed.' }
+              if (!$server) {
+                $status = $page.Controls.Find('GopherStatus', $true)[0].Text
+                throw "Starting the fixture from the Servers tab failed. $status"
+              }
               $port = $server.GetType().GetProperty('Endpoint', 36).GetValue($server).Port
               Test-Probe $port
               $tabs.SelectedIndex = 4

@@ -15,7 +15,7 @@ namespace CommanderX16
         private string gopherOutput;
         private string gopherKit;
         private string gopherTranscript;
-        private static string BundledGopher => Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "DiagnosticKits", "Gopher");
+        private static string BundledGopher => Path.Combine(Path.GetDirectoryName(typeof(MainForm).Assembly.Location), "DiagnosticKits", "Gopher");
 
         private void BuildServersPage(TabPage page)
         {
@@ -26,7 +26,7 @@ namespace CommanderX16
             var port = new NumericUpDown { Maximum = 65535 };
             var endpoint = new Label { Text = "Stopped", AutoSize = true };
             endpoint.AccessibleName = "Gopher endpoint";
-            var status = new Label { AutoSize = true };
+            var status = new Label { AutoSize = true, Name = "GopherStatus" };
             var paths = new TextBox { ReadOnly = true, Dock = DockStyle.Fill };
             var program = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
             program.Items.AddRange(new object[] { "GTIMING.PRG", "GDIAG.PRG", "GCOMPARE.PRG", "GOPHER.PRG" });
