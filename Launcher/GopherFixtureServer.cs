@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
@@ -18,12 +19,14 @@ namespace CommanderX16
         private readonly CancellationTokenSource stop = new CancellationTokenSource();
         private readonly Fixture fixture;
         private readonly Action<string> log;
+        private readonly bool atGetTiming;
         internal IPEndPoint Endpoint => (IPEndPoint)listener.LocalEndpoint;
         internal int Version => fixture.Version;
 
-        internal GopherFixtureServer(string manifest, IPAddress address, int port, Action<string> log)
+        internal GopherFixtureServer(string manifest, IPAddress address, int port, Action<string> log, bool atGetTiming)
         {
             this.log = log;
+            this.atGetTiming = atGetTiming;
             using (var stream = File.OpenRead(manifest))
                 fixture = (Fixture)new DataContractJsonSerializer(typeof(Fixture),
                     new DataContractJsonSerializerSettings { UseSimpleDictionaryFormat = true }).ReadObject(stream);
@@ -81,9 +84,10 @@ namespace CommanderX16
                 request.Append(value >= 32 && value <= 126 && value != '\\'
                     ? ((char)value).ToString() : "\\x" + value.ToString("X2", CultureInfo.InvariantCulture));
             string prefix = peer + " selector " + request;
+            string selector = bytes.Count < 2 ? "" : Encoding.ASCII.GetString(bytes.ToArray(), 0, bytes.Count - 2);
             if (bytes.Count < 2 || bytes[bytes.Count - 2] != '\r' || bytes[bytes.Count - 1] != '\n' ||
                 bytes.Exists(value => value >= 128) ||
-                !fixture.Routes.TryGetValue(Encoding.ASCII.GetString(bytes.ToArray(), 0, bytes.Count - 2), out var route))
+                !fixture.Routes.TryGetValue(selector, out var route))
             {
                 log(prefix + " → 0 response bytes");
                 return;
@@ -95,15 +99,67 @@ namespace CommanderX16
                 .Replace("{port}", local.Port.ToString(CultureInfo.InvariantCulture)));
             if (route.FirstBytes < 0 || route.FirstBytes > response.Length)
                 throw new InvalidDataException("Invalid response split.");
-            if (route.InitialDelay > 0) await Task.Delay(route.InitialDelay, cancellation).ConfigureAwait(false);
-            if (route.FirstBytes > 0)
+            bool trace = atGetTiming && (selector == "/menu" || selector == "/next" ||
+                selector == "/gap" || selector == "/after-gap");
+            int initial = trace && selector == "/gap" ? 0 : route.InitialDelay;
+            int hold = trace && selector == "/next" ? 750 : route.CloseDelay;
+            var clock = trace ? Stopwatch.StartNew() : null;
+            int written = 0;
+            bool peerEnd = false;
+            void Trace(string message)
             {
-                stream.Write(response, 0, route.FirstBytes);
-                await Task.Delay(route.Gap, cancellation).ConfigureAwait(false);
+                if (trace) log(prefix + " +" + clock.ElapsedMilliseconds + " ms " + message);
             }
-            stream.Write(response, route.FirstBytes, response.Length - route.FirstBytes);
-            log(prefix + " → " + response.Length + " bytes written");
-            if (route.CloseDelay > 0) await Task.Delay(route.CloseDelay, cancellation).ConfigureAwait(false);
+            async Task Wait(int duration)
+            {
+                if (duration <= 0) return;
+                if (!trace || peerEnd)
+                {
+                    await Task.Delay(duration, cancellation).ConfigureAwait(false);
+                    return;
+                }
+                long until = clock.ElapsedMilliseconds + duration;
+                while (clock.ElapsedMilliseconds < until)
+                {
+                    long remaining = until - clock.ElapsedMilliseconds;
+                    if (remaining <= 0) break;
+                    await Task.Delay((int)Math.Min(25, remaining), cancellation).ConfigureAwait(false);
+                    if (!peerEnd && client.Client.Poll(0, SelectMode.SelectRead) && client.Client.Available == 0)
+                    {
+                        peerEnd = true;
+                        Trace("peer socket became readable with zero bytes available");
+                    }
+                }
+            }
+            void Write(int offset, int count)
+            {
+                Trace("write " + count + " bytes at offset " + offset);
+                stream.Write(response, offset, count);
+                written += count;
+                Trace("write accepted (" + written + "/" + response.Length + " bytes)");
+            }
+
+            Trace("request received, initial " + initial + " ms, split " + route.FirstBytes +
+                ", gap " + route.Gap + " ms, close delay " + hold + " ms");
+            try
+            {
+                await Wait(initial).ConfigureAwait(false);
+                if (route.FirstBytes > 0)
+                {
+                    Write(0, route.FirstBytes);
+                    await Wait(route.Gap).ConfigureAwait(false);
+                }
+                Write(route.FirstBytes, response.Length - route.FirstBytes);
+                log(prefix + " → " + response.Length + " bytes written");
+                await Wait(hold).ConfigureAwait(false);
+                Trace("server closing");
+            }
+            catch (Exception error) when (error is SocketException || error is IOException)
+            {
+                if (!cancellation.IsCancellationRequested)
+                    log(prefix + " → write or socket check failed after " + written + "/" + response.Length +
+                        " bytes accepted. " + error.Message);
+            }
         }
 
         public void Dispose()

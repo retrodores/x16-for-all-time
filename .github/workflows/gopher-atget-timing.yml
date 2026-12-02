@@ -1,0 +1,95 @@
+name: Build and verify the Gopher AT&G timing kit
+
+on:
+  push:
+    branches: [gopher-atget-timing]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: microsoft/setup-msbuild@6fb02220983dee41ce7ae257b6f4d8f9bf5ed4ce
+      - name: Build and verify the listener
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          .\Build.ps1
+          $source = Join-Path $PWD 'Launcher\bin\Release\X16ForAllTime.exe'
+          $manifest = Join-Path $PWD 'DiagnosticKits\Gopher\fixture.json'
+          $fixture = Get-Content $manifest -Raw | ConvertFrom-Json
+          $assembly = [Reflection.Assembly]::LoadFrom($source)
+          $type = $assembly.GetType('CommanderX16.GopherFixtureServer', $true)
+          $constructor = $type.GetConstructors(36)[0]
+          $endpoint = $type.GetProperty('Endpoint', 36)
+          $entries = [System.Collections.Concurrent.ConcurrentQueue[string]]::new()
+          $callback = Add-Type -PassThru -TypeDefinition @'
+          using System;
+          using System.Collections.Concurrent;
+          public static class SocketTestLog {
+              public static Action<string> Capture(ConcurrentQueue<string> lines) {
+                  return lines.Enqueue;
+              }
+          }
+          '@
+          function Request($selector, $checkSplit = $false) {
+            $client = [Net.Sockets.TcpClient]::new()
+            $body = [IO.MemoryStream]::new()
+            try {
+              $client.ReceiveTimeout = 5000
+              $client.Connect($bound.Address, $bound.Port)
+              $stream = $client.GetStream()
+              $request = [Text.Encoding]::ASCII.GetBytes($selector + [char]13 + [char]10)
+              $clock = [Diagnostics.Stopwatch]::StartNew()
+              $stream.Write($request, 0, $request.Length)
+              if ($checkSplit) {
+                for ($i = 0; $i -lt 185; $i++) {
+                  $value = $stream.ReadByte()
+                  if ($value -lt 0) { throw 'Response closed before the split.' }
+                  $body.WriteByte([byte]$value)
+                }
+                $client.Client.Shutdown([Net.Sockets.SocketShutdown]::Send)
+              }
+              $stream.CopyTo($body)
+              return @{ Text = [Text.Encoding]::ASCII.GetString($body.ToArray()); Ms = $clock.ElapsedMilliseconds }
+            } finally {
+              $body.Dispose()
+              $client.Dispose()
+            }
+          }
+          foreach ($trace in @($false, $true)) {
+            $server = $constructor.Invoke([object[]] @($manifest, [Net.IPAddress]::Loopback, [int]0, $callback::Capture($entries), $trace))
+            try {
+              $bound = $endpoint.GetValue($server)
+              foreach ($selector in @('/x16net-fixture', '/menu', '/next', '/gap', '/after-gap', '/timing-fast')) {
+                $route = $fixture.routes.PSObject.Properties[$selector].Value
+                $expected = $fixture.bodies.PSObject.Properties[$route.body].Value.ascii
+                $response = Request $selector ($trace -and $selector -eq '/gap')
+                if ($response.Text -cne $expected) { throw "Wrong bytes for $selector" }
+                if ($trace -and $selector -in @('/next', '/gap') -and $response.Ms -lt 650) {
+                  throw "Missing timing delay for $selector"
+                }
+              }
+              if ((Request 'menu').Text.Length -ne 0) { throw 'Unexpected response to selector without slash.' }
+            } finally {
+              $server.Dispose()
+            }
+          }
+          $log = $entries.ToArray() -join [Environment]::NewLine
+          $log
+          foreach ($value in @('close delay 750 ms', 'write 185 bytes at offset 0',
+                               'peer socket became readable with zero bytes available', 'server closing')) {
+            if (!$log.Contains($value)) { throw "Missing transcript detail $value" }
+          }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: X16ForAllTime-ATGET-Timing-Setup
+          path: dist/X16ForAllTime-1.0.9-Setup.exe
+          if-no-files-found: error

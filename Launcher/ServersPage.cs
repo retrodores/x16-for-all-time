@@ -27,6 +27,7 @@ namespace CommanderX16
             };
             var refreshAddresses = Button("Refresh adapters");
             var lan = new CheckBox { Text = "Allow physical X16 on LAN", AutoSize = true };
+            var atGetTiming = new CheckBox { Text = "Trace AT&G response timing", AutoSize = true };
             var port = new NumericUpDown { Maximum = 65535 };
             var endpoint = new Label { Text = "Stopped", AutoSize = true };
             endpoint.AccessibleName = "Gopher endpoint";
@@ -58,7 +59,7 @@ namespace CommanderX16
             {
                 bool listening = gopher != null;
                 refreshAddresses.Enabled = address.Enabled = !listening && lan.Checked;
-                port.Enabled = start.Enabled = lan.Enabled = existing.Enabled = !listening;
+                port.Enabled = start.Enabled = lan.Enabled = existing.Enabled = atGetTiming.Enabled = !listening;
                 bundled.Enabled = !listening && gopherKit != null;
                 stop.Enabled = copyEndpoint.Enabled = config.Enabled = listening;
                 output.Enabled = gopherOutput != null && Directory.Exists(gopherOutput);
@@ -148,7 +149,7 @@ namespace CommanderX16
                 using (File.Open(gopherTranscript, FileMode.CreateNew, FileAccess.Write)) { }
                 try
                 {
-                    gopher = new GopherFixtureServer(fixture, bind, (int)port.Value, ReportFromListener);
+                    gopher = new GopherFixtureServer(fixture, bind, (int)port.Value, ReportFromListener, atGetTiming.Checked);
                 }
                 catch (SocketException error) when (error.SocketErrorCode == SocketError.AddressNotAvailable)
                 {
@@ -156,7 +157,7 @@ namespace CommanderX16
                         ". Refresh adapters and choose one of the listed addresses.", error);
                 }
                 RefreshServerControls();
-                Log("Listening on " + gopher.Endpoint + ". Transcript " + gopherTranscript);
+                Log("Listening on " + gopher.Endpoint + ". " + (atGetTiming.Checked ? "AT&G timing profile. " : "") + "Transcript " + gopherTranscript);
             }
 
             void WriteConfig()
@@ -250,7 +251,7 @@ namespace CommanderX16
             AddRow(body, new Label { Text = "Gopher diagnostics", AutoSize = true });
             AddRow(body, Flow(lan, new Label { Text = "Port (0 = automatic)", AutoSize = true }, port, start, stop));
             AddRow(body, Pair("LAN adapter or IPv4", address, refreshAddresses));
-            AddRow(body, Flow(endpoint, copyEndpoint));
+            AddRow(body, Flow(endpoint, copyEndpoint, atGetTiming));
             AddRow(body, Pair("Diagnostic", program, runDiagnostic));
             AddRow(body, Pair("Output folder", paths));
             AddRow(body, kitStatus);
