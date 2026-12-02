@@ -17,22 +17,76 @@ jobs:
         with:
           persist-credentials: false
       - uses: microsoft/setup-msbuild@6fb02220983dee41ce7ae257b6f4d8f9bf5ed4ce
-      - name: Build, install and verify the paired kit
+      - name: Verify the in-place upgrade and installed kit
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
           .\Build.ps1
           $installer = Join-Path $PWD 'dist\X16ForAllTime-1.0.9-BundledPrograms-Draft-Setup.exe'
-          $installDir = Join-Path $env:RUNNER_TEMP 'bundled-programs-install'
-          $log = Join-Path $env:RUNNER_TEMP 'bundled-programs-install.log'
-          $setup = Start-Process -FilePath $installer -Wait -PassThru -ArgumentList @(
-            '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART',
-            ('/DIR="' + $installDir + '"'), ('/LOG="' + $log + '"')
-          )
-          if ($setup.ExitCode -ne 0) {
-            if (Test-Path $log) { Get-Content $log -Tail 50 }
-            throw "Installer exited with status $($setup.ExitCode)."
+          $installDir = Join-Path $env:RUNNER_TEMP 'existing-custom-launcher'
+          $oldSetup = Join-Path $env:RUNNER_TEMP 'X16ForAllTime-1.0.8-Setup.exe'
+          Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/retrodores/x16-for-all-time/releases/download/v1.0.8/X16ForAllTime-1.0.8-Setup.exe' -OutFile $oldSetup
+          function Install-Launcher($setupFile, $options, $logName) {
+            $log = Join-Path $env:RUNNER_TEMP $logName
+            $result = Start-Process -FilePath $setupFile -Wait -PassThru -ArgumentList (
+              @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', ('/LOG="' + $log + '"')) + $options
+            )
+            if ($result.ExitCode -ne 0) {
+              if (Test-Path $log) { Get-Content $log -Tail 50 }
+              throw "Installer exited with status $($result.ExitCode)."
+            }
           }
+          Install-Launcher $oldSetup @(('/DIR="' + $installDir + '"')) 'old-launcher.log'
+          $installedExe = Join-Path $installDir 'X16ForAllTime.exe'
+          if ((Get-Item $installedExe).VersionInfo.FileVersion -ne '1.0.8.0') {
+            throw 'The previous launcher was not installed in the test folder.'
+          }
+
+          $settingsRoot = Join-Path $env:LOCALAPPDATA 'X16ForAllTime'
+          $emulatorDir = Join-Path $settingsRoot 'Emulators\test-r49'
+          $null = New-Item -ItemType Directory -Path $emulatorDir -Force
+          $emulatorFile = Join-Path $emulatorDir 'x16emu.exe'
+          [IO.File]::WriteAllText($emulatorFile, 'Test emulator registration')
+          $settingsFile = Join-Path $settingsRoot 'settings.json'
+          @{
+            Format = 1
+            Emulators = @(@{ Id = 'registered-r49'; Name = 'Registered R49'; Exe = $emulatorFile })
+            Profiles = @()
+            Programs = @()
+            RenamedDataDirectory = $true
+            StartOrderInitialized = $true
+            EntryOptionsMigrated = $true
+            GenericExtrasMigrated = $true
+            ProfileCopiesMigrated = $true
+            RomCopiesMigrated = $true
+            BuildDefaultsMigrated = $true
+            StartEmulatorId = 'registered-r49'
+            RunOnceEmulatorId = 'registered-r49'
+          } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $settingsFile -Encoding ASCII
+          $settingsHash = (Get-FileHash $settingsFile).Hash
+          $emulatorHash = (Get-FileHash $emulatorFile).Hash
+
+          Install-Launcher $installer @() 'upgrade-launcher.log'
+          if ((Get-FileHash $settingsFile).Hash -ne $settingsHash -or (Get-FileHash $emulatorFile).Hash -ne $emulatorHash) {
+            throw 'The upgrade changed the previous settings or emulator file.'
+          }
+          $assembly = [Reflection.Assembly]::LoadFrom($installedExe)
+          $storeType = $assembly.GetType('CommanderX16.SettingsStore', $true)
+          $home = $storeType.GetField('Home').GetValue($null)
+          if ($home -ne $settingsRoot) { throw 'The upgraded launcher uses a different settings directory.' }
+          $store = [Activator]::CreateInstance($storeType, [object[]] @($home))
+          try {
+            $data = $storeType.GetProperty('Data').GetValue($store)
+            $emulators = $data.GetType().GetField('Emulators').GetValue($data)
+            $registered = $emulators[0]
+            if ($emulators.Count -ne 1 -or $registered.GetType().GetField('Exe').GetValue($registered) -ne $emulatorFile) {
+              throw 'The upgraded launcher did not load the previous emulator registration.'
+            }
+            if ($data.GetType().GetField('RunOnceEmulatorId').GetValue($data) -ne 'registered-r49') {
+              throw 'The upgraded launcher did not retain the previous Run once emulator.'
+            }
+          } finally { $store.Dispose() }
+
           $kit = Join-Path $installDir 'DiagnosticKits\Gopher'
           $source = Get-Content (Join-Path $kit 'source.json') -Raw | ConvertFrom-Json
           foreach ($entry in $source.sha256.PSObject.Properties) {
@@ -50,7 +104,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $notes = @'
-          Preview of installed diagnostic kits, program inspection, and SD card export. This build installs alongside the regular launcher and uses separate settings.
+          Preview of installed diagnostic kits, program inspection, and SD card export. This installer upgrades your existing copy in place and retains your emulator registrations and settings.
 
           Open **SD Card Kit → Bundled programs…**. Select a diagnostic to inspect its details, open the installed files, or copy the complete kit to a folder or SD card. The export keeps existing journals, archives, and configuration files.
 

@@ -444,16 +444,16 @@ namespace CommanderX16
     internal sealed class SettingsStore : IDisposable
     {
         public static readonly string Home = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "X16ForAllTime-BundledProgramsDraft");
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "X16ForAllTime");
         private readonly string path;
         private readonly FileStream sessionLock;
         public Settings Data { get; private set; }
         public bool IsFirstRun { get; }
 
-        public SettingsStore(string directory, bool migrateLegacy = true)
+        public SettingsStore(string directory)
         {
             string legacy = null;
-            if (migrateLegacy && MainForm.Same(directory, Home))
+            if (MainForm.Same(directory, Home))
             {
                 legacy = Path.Combine(Path.GetDirectoryName(Home), "CommanderX16ForRightNow");
                 if (!Directory.Exists(Home) && Directory.Exists(legacy))

@@ -6,7 +6,7 @@ namespace CommanderX16
 {
     internal static class Program
     {
-        internal const string Title = "X16 For All Time (Bundled Programs Draft)";
+        internal const string Title = "X16 For All Time";
 
         [STAThread]
         private static void Main()
@@ -15,7 +15,7 @@ namespace CommanderX16
             Application.SetCompatibleTextRenderingDefault(false);
             try
             {
-                using (var store = new SettingsStore(SettingsStore.Home, migrateLegacy: false))
+                using (var store = new SettingsStore(SettingsStore.Home))
                 using (var icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath))
                 using (var window = new MainForm(store))
                 {
