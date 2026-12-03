@@ -2,7 +2,7 @@ name: Verify Gopher LAN and diagnostic kit
 
 on:
   push:
-    branches: [fix-gopher-lan-interface]
+    branches: [fix-gopher-lan-interface, release-publish-1.0.10]
   workflow_dispatch:
 
 permissions:
@@ -25,7 +25,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           .\Build.ps1
-          $setup = Join-Path $PWD 'dist\X16ForAllTime-1.0.9-Setup.exe'
+          $setup = Join-Path $PWD 'dist\X16ForAllTime-1.0.10-Setup.exe'
           $previous = Join-Path $env:RUNNER_TEMP 'previous-1.0.9.exe'
           $destination = Join-Path $env:RUNNER_TEMP 'gopher-lan-launcher'
           Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/retrodores/x16-for-all-time/releases/download/v1.0.9/X16ForAllTime-1.0.9-Setup.exe' -OutFile $previous
@@ -89,7 +89,7 @@ jobs:
           } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $state 'settings.json') -Encoding ASCII
           Install-Launcher $setup @()
           $exe = Get-Item (Join-Path $destination 'X16ForAllTime.exe')
-          if ($exe.VersionInfo.FileVersion -ne '1.0.9.3') { throw 'The installed launcher was not upgraded.' }
+          if ($exe.VersionInfo.FileVersion -ne '1.0.10.0') { throw 'The installed launcher was not upgraded.' }
 
           Add-Type -AssemblyName System.Windows.Forms
           $assembly = [Reflection.Assembly]::LoadFrom($exe.FullName)
@@ -235,9 +235,45 @@ jobs:
             $form.Dispose()
             $store.Dispose()
           }
-          Move-Item $setup 'dist\X16ForAllTime-1.0.9-Gopher-UX-Draft-Setup.exe'
+          Get-FileHash $setup
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: X16ForAllTime-Gopher-UX-Draft
-          path: dist/X16ForAllTime-1.0.9-Gopher-UX-Draft-Setup.exe
+          name: X16ForAllTime-Windows-Setup
+          path: dist/X16ForAllTime-1.0.10-Setup.exe
           if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/release-publish-1.0.10'
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: X16ForAllTime-Windows-Setup
+          path: dist
+      - name: Publish and check the public installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=v1.0.10
+          asset=X16ForAllTime-1.0.10-Setup.exe
+          notes="$RUNNER_TEMP/release-notes.md"
+          cat > "$notes" <<'NOTES'
+          ### Gopher browser and LAN diagnostics
+
+          - The bundled Gopher browser restores the previous page and selected link after an incomplete transfer and shows the error in magenta. Press **D** for technical details, retry, or a report saved to `GOPHER.LOG`.
+          - The Servers tab restores the LAN adapter picker. SD export can write the listening address and port to `FIXTURE.CFG`. When that file is missing or invalid, GCOMPARE prompts for the endpoint.
+          - Enable **Trace AT&G response timing** before starting the listener to compare immediate first bytes with delayed closes and inspect the server transcript.
+          - The Windows installer upgrades 1.0.9 in place. Windows CI verified the preserved emulator registration, previous journals, bundled browser launch, and SD export. The browser recovery workflow was exercised with the R49 Serial/Network overlay. Physical X16 verification is pending.
+
+          Requires Windows 10 or later and .NET Framework 4.8 or later.
+          NOTES
+          gh release create "$tag" "dist/$asset" --target "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY" --latest --title 'X16 For All Time 1.0.10' --notes-file "$notes"
+          release=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,assets)
+          jq -e --arg name "$asset" '.isDraft == false and .isPrerelease == false and any(.assets[]; .name == $name and .size > 0)' <<< "$release"
+          curl -fsSL --retry 4 "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$asset" -o "$RUNNER_TEMP/$asset"
+          cmp "dist/$asset" "$RUNNER_TEMP/$asset"
+          sha256sum "dist/$asset"

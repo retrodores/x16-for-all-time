@@ -94,5 +94,5 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: X16ForAllTime-ATGET-Timing-Setup
-          path: dist/X16ForAllTime-1.0.9-Setup.exe
+          path: dist/X16ForAllTime-1.0.10-Setup.exe
           if-no-files-found: error
