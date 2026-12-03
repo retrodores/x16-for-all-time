@@ -13,7 +13,7 @@ namespace CommanderX16
         public static bool IsKnownVersion(string version) => version == Version || version == PreviousVersion;
 
         public static bool Supports(Release release) => Environment.Is64BitOperatingSystem &&
-            MainForm.Same(release?.Tag, "r49") && MainForm.Same(release?.Asset, "x16emu_win64-r49.zip");
+            string.Equals(release?.Tag, "r49", StringComparison.OrdinalIgnoreCase) && string.Equals(release?.Asset, "x16emu_win64-r49.zip", StringComparison.OrdinalIgnoreCase);
 
         public static string Detect(string executable)
         {
@@ -48,7 +48,7 @@ namespace CommanderX16
         {
             using (var stream = File.OpenRead(path))
             using (var sha256 = SHA256.Create())
-                return MainForm.Same(BitConverter.ToString(sha256.ComputeHash(stream)).Replace("-", ""), expected);
+                return string.Equals(BitConverter.ToString(sha256.ComputeHash(stream)).Replace("-", ""), expected, StringComparison.OrdinalIgnoreCase);
         }
     }
 }

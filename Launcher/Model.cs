@@ -74,8 +74,10 @@ namespace CommanderX16
             return emulator;
         }
 
+        private static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+
         public bool HasProgramName(string name, string exceptId = null) =>
-            Programs.Any(entry => entry.Id != exceptId && MainForm.Same(entry.Name?.Trim(), name.Trim()));
+            Programs.Any(entry => entry.Id != exceptId && Same(entry.Name?.Trim(), name.Trim()));
 
         public string UniqueProgramName(string name, string version = null)
         {
@@ -221,7 +223,7 @@ namespace CommanderX16
         {
             string name = baseName;
             for (int suffix = 2; Profiles.Any(profile => profile.EmulatorId == emulatorId &&
-                MainForm.Same(profile.Name, name)); suffix++)
+                Same(profile.Name, name)); suffix++)
                 name = $"{baseName} ({suffix})";
             return name;
         }
@@ -450,10 +452,12 @@ namespace CommanderX16
         public Settings Data { get; private set; }
         public bool IsFirstRun { get; }
 
+        private static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+
         public SettingsStore(string directory)
         {
             string legacy = null;
-            if (MainForm.Same(directory, Home))
+            if (Same(directory, Home))
             {
                 legacy = Path.Combine(Path.GetDirectoryName(Home), "CommanderX16ForRightNow");
                 if (!Directory.Exists(Home) && Directory.Exists(legacy))
@@ -495,10 +499,10 @@ namespace CommanderX16
             string UpdatePath(string value)
             {
                 if (value == null) return null;
-                if (MainForm.Same(value, legacy)) return directory;
+                if (Same(value, legacy)) return directory;
                 if (value.StartsWith(legacy + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
                     value = directory + value.Substring(legacy.Length);
-                if (typoMoved && (MainForm.Same(value, typo) ||
+                if (typoMoved && (Same(value, typo) ||
                     value.StartsWith(typo + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)))
                     return emulators + value.Substring(typo.Length);
                 return value;
@@ -529,7 +533,7 @@ namespace CommanderX16
             Save(settings =>
             {
                 settings.InstallParent = UpdatePath(settings.InstallParent);
-                if (MainForm.Same(settings.InstallParent?.TrimEnd(Path.DirectorySeparatorChar), typo))
+                if (Same(settings.InstallParent?.TrimEnd(Path.DirectorySeparatorChar), typo))
                     settings.InstallParent = emulators;
                 foreach (var emulator in settings.Emulators)
                 {

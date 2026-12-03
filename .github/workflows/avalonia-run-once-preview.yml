@@ -1,0 +1,128 @@
+name: Avalonia Run once preview
+
+on:
+  push:
+    branches: [avalonia-run-once-preview]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop-build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            rid: linux-x64
+          - runner: macos-15
+            rid: osx-arm64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet publish AvaloniaPreview -c Release -r ${{ matrix.rid }} --self-contained
+
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    env:
+      SDL_AUDIODRIVER: dummy
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build and install the Windows preview
+        shell: pwsh
+        run: |
+          dotnet publish AvaloniaPreview -c Release -r win-x64 --self-contained -o AvaloniaPreview/publish/win-x64
+          if ($LASTEXITCODE) { throw "dotnet publish failed ($LASTEXITCODE)" }
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" Installer/AvaloniaPreview.iss
+          if ($LASTEXITCODE) { throw "Inno Setup failed ($LASTEXITCODE)" }
+          $setup = (Resolve-Path 'dist/X16ForAllTime-1.1.0-preview.1-Setup.exe').Path
+          $install = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          if ($install.ExitCode) { throw "Preview install failed ($($install.ExitCode))" }
+      - name: Launch stock R49 from the installed Avalonia window
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'r49.zip'
+          Invoke-WebRequest -Uri 'https://github.com/X16Community/x16-emulator/releases/download/r49/x16emu_win64-r49.zip' -OutFile $archive
+          if ((Get-FileHash $archive).Hash -ne '051047e59d86149e23471dce93f9f5511ef1e70897ac3a61b5b5a9c2cd397a1e') {
+            throw 'Unexpected R49 archive hash.'
+          }
+          $emulatorDirectory = Join-Path $env:RUNNER_TEMP 'R49 emulator'
+          Expand-Archive -LiteralPath $archive -DestinationPath $emulatorDirectory
+          $emulator = @(Get-ChildItem $emulatorDirectory -Recurse -Filter 'x16emu.exe')
+          if ($emulator.Count -ne 1) { throw 'Expected one x16emu.exe.' }
+          $folder = Join-Path $env:RUNNER_TEMP 'Avalonia guest files'
+          New-Item -ItemType Directory $folder | Out-Null
+          $settings = Join-Path $folder 'settings.json'
+          @{
+            Format = 1; Emulators = @(@{
+              Id = 'r49'; Name = 'x16emu-r49'; Exe = $emulator[0].FullName
+              UpstreamOptions = $true; DefaultRom = Join-Path $emulator[0].DirectoryName 'rom.bin'
+            }); Profiles = @(); Programs = @()
+          } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $settings -Encoding utf8NoBOM
+          $settingsHash = (Get-FileHash $settings).Hash
+          $program = Join-Path $folder 'preview test.bas'
+          $result = Join-Path $folder 'RESULT'
+          @'
+          10 OPEN 2,8,2,"INPUT,S,R":INPUT#2,A$:CLOSE 2
+          20 OPEN 2,8,2,"RESULT,S,W":PRINT#2,A$:CLOSE 2
+          30 GOTO 30
+          '@ | Set-Content -LiteralPath $program -Encoding ascii
+          Set-Content -LiteralPath (Join-Path $folder 'INPUT') -Value "PREVIEW-OK`r" -NoNewline -Encoding ascii
+          $exe = Join-Path $env:LOCALAPPDATA 'Programs\X16ForAllTimeAvaloniaPreview\X16ForAllTime-AvaloniaPreview.exe'
+          try {
+            $arguments = @('--smoke-test') + (@($settings,$program,$result) | ForEach-Object { '"' + $_ + '"' })
+            $test = Start-Process -FilePath $exe -ArgumentList $arguments -PassThru
+            if (!$test.WaitForExit(45000)) { $test.Kill(); throw 'Preview smoke test timed out.' }
+            if ($test.ExitCode -ne 0 -or !(Test-Path $result)) {
+              if (Test-Path "$result.error") { Get-Content "$result.error" }
+              throw "Installed preview smoke test failed ($($test.ExitCode))."
+            }
+            if ((Get-FileHash $settings).Hash -ne $settingsHash) { throw 'Preview modified legacy settings.' }
+            Get-Content $result
+          } finally {
+            Get-Process x16emu -ErrorAction SilentlyContinue | Stop-Process -ErrorAction SilentlyContinue
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: X16ForAllTime-Avalonia-Windows-Setup
+          path: dist/X16ForAllTime-1.1.0-preview.1-Setup.exe
+          if-no-files-found: error
+
+  draft:
+    if: github.ref == 'refs/heads/avalonia-run-once-preview'
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: X16ForAllTime-Avalonia-Windows-Setup
+      - name: Create evaluation draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=v1.1.0-preview.1
+          asset=X16ForAllTime-1.1.0-preview.1-Setup.exe
+          cat > "$RUNNER_TEMP/notes.md" <<'NOTES'
+          Avalonia Run once evaluation for Windows 10 22H2 or later, x64. Installs beside X16 For All Time 1.0.10 and reads its existing emulator registrations and profiles. Use **Register existing** to select another emulator for this session.
+
+          Try a loose PRG or BASIC program, select hardware settings, launch, and open its working folder. This preview contains the Run once screen.
+          NOTES
+          gh release create "$tag" "$asset" --target "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY" --draft --prerelease --latest=false --title 'X16 For All Time 1.1.0 Preview 1' --notes-file "$RUNNER_TEMP/notes.md"
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,url,assets | tee release.json
+          jq -e --arg name "$asset" '.isDraft and .isPrerelease and any(.assets[]; .name == $name and .size > 0)' release.json
+          sha256sum "$asset"

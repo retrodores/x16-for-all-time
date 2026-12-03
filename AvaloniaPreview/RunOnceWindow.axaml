@@ -1,0 +1,65 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="CommanderX16.RunOnceWindow"
+        Title="X16 For All Time — Avalonia Preview"
+        Width="860" MinWidth="620" SizeToContent="Height"
+        WindowStartupLocation="CenterScreen">
+  <StackPanel Margin="22" Spacing="14">
+    <StackPanel Spacing="3">
+      <TextBlock FontSize="24" FontWeight="SemiBold" Text="Run once" />
+      <TextBlock Text="Launch a local Commander X16 program with an existing emulator." />
+    </StackPanel>
+    <Grid ColumnDefinitions="140,*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto"
+          ColumnSpacing="10" RowSpacing="8">
+      <Label Grid.Row="0" Content="Program file" />
+      <TextBox x:Name="ProgramFile" Grid.Row="0" Grid.Column="1" Watermark="Choose a .prg or .bas file" />
+      <Button Grid.Row="0" Grid.Column="2" Content="Browse…" Click="BrowseProgram" />
+      <Label Grid.Row="1" Content="Emulator" />
+      <ComboBox x:Name="Emulators" Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch"
+                SelectionChanged="SelectEmulator" />
+      <Button Grid.Row="1" Grid.Column="2" Content="Register existing…" Click="RegisterEmulator" />
+      <Label Grid.Row="2" Content="Prefill from profile" />
+      <ComboBox x:Name="Profiles" Grid.Row="2" Grid.Column="1" HorizontalAlignment="Stretch"
+                SelectionChanged="SelectProfile" />
+      <Label Grid.Row="3" Content="Hardware" />
+      <Grid Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" ColumnDefinitions="*,*,*" ColumnSpacing="8">
+        <StackPanel Spacing="3">
+          <TextBlock Text="CPU" /><ComboBox x:Name="Cpu" HorizontalAlignment="Stretch" />
+        </StackPanel>
+        <StackPanel Grid.Column="1" Spacing="3">
+          <TextBlock Text="Clock (MHz)" /><TextBox x:Name="Clock" Watermark="Default" />
+        </StackPanel>
+        <StackPanel Grid.Column="2" Spacing="3">
+          <TextBlock Text="Banked RAM (KiB)" /><TextBox x:Name="Ram" Watermark="Default" />
+        </StackPanel>
+      </Grid>
+      <Label Grid.Row="4" Content="Display" />
+      <StackPanel Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="12">
+        <ComboBox x:Name="Scale" MinWidth="115" />
+        <CheckBox x:Name="Fullscreen" Content="Fullscreen" />
+        <CheckBox x:Name="SerialCard" Content="Serial Card" />
+      </StackPanel>
+      <Label Grid.Row="5" Content="ROM" />
+      <TextBox x:Name="Rom" Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="2" Watermark="Emulator ROM" />
+      <Label Grid.Row="6" Content="SD card image" />
+      <TextBox x:Name="SdCard" Grid.Row="6" Grid.Column="1" Grid.ColumnSpan="2" />
+      <Label Grid.Row="7" Content="Host filesystem root" />
+      <TextBox x:Name="FsRoot" Grid.Row="7" Grid.Column="1" Grid.ColumnSpan="2" />
+      <Label Grid.Row="8" Content="GIF output" />
+      <TextBox x:Name="Gif" Grid.Row="8" Grid.Column="1" Grid.ColumnSpan="2" />
+      <Label Grid.Row="9" Content="Extra arguments" />
+      <TextBox x:Name="Extra" Grid.Row="9" Grid.Column="1" Grid.ColumnSpan="2" />
+    </Grid>
+    <StackPanel Spacing="4">
+      <TextBlock Text="Working folder" />
+      <TextBox x:Name="WorkingFolder" IsReadOnly="True" />
+      <TextBlock Text="Command preview" />
+      <TextBox x:Name="CommandPreview" IsReadOnly="True" />
+    </StackPanel>
+    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+      <TextBlock x:Name="Status" TextWrapping="Wrap" MaxHeight="72" VerticalAlignment="Center" />
+      <Button Grid.Column="1" Content="Open run folder" Click="OpenFolder" />
+      <Button x:Name="RunButton" Grid.Column="2" Content="Run" Classes="accent" Click="Run" />
+    </Grid>
+  </StackPanel>
+</Window>

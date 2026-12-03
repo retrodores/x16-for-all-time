@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>X16ForAllTime-AvaloniaPreview</AssemblyName>
+    <Version>1.1.0-preview.1</Version>
+    <ApplicationIcon>../Assets/retrodores.ico</ApplicationIcon>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Desktop" Version="12.1.4" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.4" />
+    <Compile Include="../Launcher/Model.cs;../Launcher/HardwareOptions.cs;../Launcher/SerialNetworkOverlay.cs;../Launcher/EmulatorProcess.cs;../Launcher/CatalogPackage.cs;../Launcher/RunHistoryEntry.cs" Link="Shared/%(Filename)%(Extension)" />
+    <AvaloniaResource Include="../Assets/retrodores.png" Link="Assets/retrodores.png" />
+  </ItemGroup>
+</Project>
