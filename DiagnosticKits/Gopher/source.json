@@ -5,15 +5,17 @@
   "sha256": {
     "GCOMPARE.PRG": "3bf662a304ad63d8e01e2f4dd03afba32e8dd46cc4ccec5948267dc6a7a3c1c2",
     "GDIAG.PRG": "686a5b0444016657198e547849458ee0195cfae9cc9f2eab24b6a43eba2e846a",
-    "GOPHER.PRG": "019faa1ba506cc272ea8628a4973f6b6ffd8811dc9855ed5acd8c98d423a111f",
+    "GOPHER.PRG": "4d9d4884cec692f9e9c3a421819e9f3944053a3f6361528acab8d1add143c5e3",
     "GTIMING.PRG": "88ce104d654738f923e9b7737250a7ae90abedbc773a79004244dca8c553ac37",
     "LICENSE": "012dfee11dd277259d1bf656e105e2cf6781da24536f19eaea5deab39f4b3183",
-    "START-HERE.md": "9a4506eb824d8d312d9f1b5001c1bcda407f1147c5c7dcf53ef050cae2c24533",
+    "START-HERE.md": "1c53d775d3fb65dfaf8a9d626c5aeffea5ccffb44963d7a5237a6015f3bcf1c2",
     "fixture.json": "f5a35a81a44a74a3651366dac2169da231ad8280144417920206273cca7a3b90",
     "gopher_diag_decode.py": "bc6c1ddfea4da0ac0e547caf37e267b992fb55b49bac06ba7d64b78b06e6ce37",
     "gopher_diag_fixture.pl": "af27f27f60d4751f8645d675a2262c1263fa0d47357f9562ccbe8444d7196bd5",
     "gopher_diag_fixture.py": "0d55f38e400d6d21c6e917cfdb89e5a2d03a9eeea0dc44407ba8989d8fc956fc",
     "x16net.bin": "d22b795b5f810107745c62777f9a1bee8d5ba8c73a8599d5961fba1e152c5263"
   },
-  "source_patch": "Scripts/SourcePatches/x16net-gopher-diagnostics.patch"
+  "source_patch": "Scripts/SourcePatches/x16net-gopher-diagnostics.patch",
+  "browser_source_commit": "31bfb352bf312f885224b960779cc201fc416f1e",
+  "browser_source_patch": "Scripts/SourcePatches/x16net-gopher-browser-ux.patch"
 }

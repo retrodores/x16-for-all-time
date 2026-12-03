@@ -103,8 +103,9 @@ jobs:
           }
           $hashes = @($manifest.sha256.PSObject.Properties)
           if ($hashes.Count -ne 11 -or $manifest.sha256.'x16net.bin' -ne $sameLibrary -or
-              $manifest.sha256.'GCOMPARE.PRG' -eq $oldProgram) {
-            throw 'Expected 11 kit hashes and a PRG refresh with the same x16net.bin.'
+              $manifest.sha256.'GCOMPARE.PRG' -eq $oldProgram -or
+              $manifest.sha256.'GOPHER.PRG' -ne '4d9d4884cec692f9e9c3a421819e9f3944053a3f6361528acab8d1add143c5e3') {
+            throw 'Expected 11 kit hashes and the refreshed browser and comparison PRGs with the same x16net.bin.'
           }
           foreach ($entry in $hashes) {
             if ((Get-FileHash (Join-Path $installedKit $entry.Name)).Hash -ne $entry.Value) {
@@ -173,19 +174,19 @@ jobs:
             $boundEndpoint = $server.GetType().GetProperty('Endpoint', 36).GetValue($server)
             $output = $page.Controls.Find('GopherOutputPath', $true)[0].Text
             if ($oldRuns -contains $output) { throw 'The updated PRGs reused a previous kit folder.' }
-            (Find-Control $page 'GTIMING.PRG').SelectedItem = 'GCOMPARE.PRG'
+            (Find-Control $page 'GTIMING.PRG').SelectedItem = 'GOPHER.PRG'
             (Find-Control $page 'Run diagnostic').PerformClick()
             $latest = $null
             $deadline = [DateTime]::UtcNow.AddSeconds(15)
             do {
               [Windows.Forms.Application]::DoEvents()
               $history = @((Get-Content (Join-Path $state 'settings.json') -Raw | ConvertFrom-Json).History)
-              $latest = $history | Where-Object { $_.Mode -eq 'Servers' -and $_.Name -eq 'GCOMPARE' } | Select-Object -First 1
+              $latest = $history | Where-Object { $_.Mode -eq 'Servers' -and $_.Name -eq 'GOPHER' } | Select-Object -First 1
               if (!$latest) { Start-Sleep -Milliseconds 100 }
             } until ($latest -or [DateTime]::UtcNow -gt $deadline)
-            if (!$latest -or $latest.Path -ne (Join-Path $output 'GCOMPARE.PRG') -or
+            if (!$latest -or $latest.Path -ne (Join-Path $output 'GOPHER.PRG') -or
                 $latest.Command.WorkingDirectory -ne $output -or
-                (Get-FileHash $latest.Path).Hash -ne $manifest.sha256.'GCOMPARE.PRG') {
+                (Get-FileHash $latest.Path).Hash -ne $manifest.sha256.'GOPHER.PRG') {
               throw ('Run diagnostic did not launch the updated PRG. ' + $page.Controls.Find('GopherStatus', $true)[0].Text)
             }
             $historic = $history | Where-Object Name -eq 'Previous GCOMPARE'
@@ -234,9 +235,9 @@ jobs:
             $form.Dispose()
             $store.Dispose()
           }
-          Move-Item $setup 'dist\X16ForAllTime-1.0.9-LAN-Preview-Setup.exe'
+          Move-Item $setup 'dist\X16ForAllTime-1.0.9-Gopher-UX-Draft-Setup.exe'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: X16ForAllTime-LAN-Preview
-          path: dist/X16ForAllTime-1.0.9-LAN-Preview-Setup.exe
+          name: X16ForAllTime-Gopher-UX-Draft
+          path: dist/X16ForAllTime-1.0.9-Gopher-UX-Draft-Setup.exe
           if-no-files-found: error

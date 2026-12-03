@@ -79,9 +79,10 @@ LOAD"GOPHER.PRG",8
 RUN
 ```
 
-1. At the IP address or hostname prompt, enter the fixture IP. Enter the printed port at the TCP port prompt. At the selector prompt, type `/lab`.
-2. Press Enter on **Replay the short response**. The server sends exactly 4,476 bytes and the browser should return to the same selected link with an incomplete-response message. Press **R** to try it again.
-3. Press Down and Enter on **Open the full response**. If it loads, press **B** to return to the two-link menu. The real hardware may still truncate the fast response. If this happens, the browser should stay on the menu and respond to keys.
-4. Press **G** to try your usual Floodgap weather and SDF recent-pages links. Enter the hostname, then the port and selector. Press Enter at the port prompt to use the displayed default. Enter at the selector prompt opens the root menu.
+1. In X16 For All Time, start the listener in **Servers**, select **GOPHER.PRG**, and click **Run diagnostic**. At the IP address or hostname prompt, enter the fixture IP. Enter the printed port at the TCP port prompt. At the selector prompt, type `/lab`.
+2. Press Enter on **Replay the short response**. The server sends exactly 4,476 bytes. Check for a magenta incomplete-response message and confirm the same link is still selected.
+3. Press **D**. Use the arrow keys and Enter to open **Technical details** and **Save report to GOPHER.LOG**. The report should show `/cut` as the attempted selector, `/lab` as the displayed selector, and 4,476 bytes received with no final dot. Press Esc to return to the same selected link or use **Retry request** from the menu.
+4. Press Down and Enter on **Open the full response**. If it loads, press **B** to return to the two-link menu. The real hardware may still truncate the fast response. If this happens, the browser should stay on the menu and respond to keys.
+5. Press **G** to try your usual Floodgap weather and SDF recent-pages links. Enter the hostname, then the port and selector. Press Enter at the port prompt to use the displayed default. Enter at the selector prompt opens the root menu.
 
-Return `TIMING.LOG` and `GOPHER.LOG`. If anything freezes, include the last message you saw on the X16 and any selector lines still visible in CMD.
+In X16 For All Time, right-click the GOPHER entry in **History** and choose **Open run folder** to find `GOPHER.LOG`. For a support report, include that file and the listener transcript. If the browser freezes, include the last message visible on the X16.

@@ -1,0 +1,505 @@
+diff --git a/examples/gopher.p8 b/examples/gopher.p8
+index 0ebb365..ebfe4a3 100644
+--- a/examples/gopher.p8
++++ b/examples/gopher.p8
+@@ -11,7 +11,8 @@
+ main {
+     bool network_ready = false
+     ubyte depth = 0
+-    uword history = memory("gopher_history", 3080, 0)
++    const uword HISTORY = $a000
++    const ubyte HISTORY_BANK = 3
+     ubyte[128] input
+     ubyte[128] location_endpoint
+     const ubyte RELOAD=0
+@@ -21,6 +22,7 @@ main {
+     uword old_target=memory("gopher_old_target",385,0)
+     ubyte pending_action
+     bool retry_pending
++    bool retrying
+     bool have_page
+ 
+     sub start() {
+@@ -46,8 +48,9 @@ main {
+             when key {
+                 'q', 'Q' -> break
+                 'g', 'G' -> { if location() { fetch(GO) } }
+-                'r', 'R' -> { if retry_pending { fetch(pending_action) } else { fetch(RELOAD) } }
+-                'd', 'D' -> gview.diagnostics()
++                'r', 'R' -> retry()
++                'd', 'D' -> { if gview.diagnostics(retry_pending,have_page) { retry() } }
++                27 -> { gview.transfer_notice=0 gview.footer() }
+                 'b', 'B', 157 -> { if depth > 0 { fetch(BACK) } }
+                 13 -> open_item()
+                 else -> gview.move(key)
+@@ -143,10 +146,20 @@ selector_prompt:
+         gtrace.finish()
+     }
+ 
++    sub retry() {
++        if retry_pending {
++            retrying=true
++            fetch(pending_action)
++        } else { fetch(RELOAD) }
++    }
++
+     sub fetch(ubyte action) {
+         save_target(old_target)
+-        if action==BACK { load_target(history+(depth-1)*385) }
+-        if action==GO or action==FOLLOW { gopher.use_target() }
++        if retrying { load_target(gview.attempt_target) }
++        else if action==BACK { history_load() }
++        else if action==GO or action==FOLLOW { gopher.use_target() }
++        retrying=false
++        gview.transfer_notice=0
+         uword old_length=gopher.length
+         bool old_truncated=gopher.truncated
+         bool old_terminated=gopher.terminated
+@@ -154,6 +167,20 @@ selector_prompt:
+         trace_target("FETCH BEGIN")
+         gview.busy("Loading... Esc cancels.")
+         bool okay=gopher.fetch_page(have_page)
++        save_target(gview.attempt_target)
++        gview.capture_attempt()
++        if not okay {
++            gview.transfer_notice=error_label()
++            if gopher.status==69 {
++                if gopher.received==0 {
++                    if have_page { gview.transfer_notice="No data received. Previous page restored." }
++                    else { gview.transfer_notice="No data received." }
++                }
++                else if have_page { gview.transfer_notice="Incomplete response. Previous page restored." }
++                else { gview.transfer_notice="Incomplete response. Showing partial page." }
++            }
++        }
++        gview.attempt_notice=gview.transfer_notice
+         retry_pending=not okay
+         pending_action=action
+         if okay {
+@@ -168,8 +195,8 @@ selector_prompt:
+             load_target(old_target)
+             gview.refresh()
+             trace_result("PREVIOUS PAGE RESTORED status=")
+-            error()
+-            gview.message("R retries. Enter follows the selected link. B goes back.",true)
++            gview.record_failure()
++            gview.footer()
+             return
+         }
+         have_page=okay or gopher.count>0
+@@ -177,10 +204,7 @@ selector_prompt:
+         gtrace.event("DRAW BEGIN")
+         gview.new_page()
+         trace_result("DRAW END / FETCH END status=")
+-        if not okay {
+-            error()
+-            gview.message("R retries. G opens another location.",true)
+-        }
++        if not okay { gview.record_failure() gview.footer() }
+     }
+ 
+     ; The standalone browser owns a single user RAM bank for the displayed page.
+@@ -201,19 +225,23 @@ selector_prompt:
+     }
+ 
+     sub error() {
++        gview.error_message(error_label(),58)
++    }
++
++    sub error_label() -> uword {
+         when gopher.status {
+-            2, 65 -> gview.message("Timed out waiting for the server. Check the host and connection.", false)
+-            3 -> gview.message("Invalid host:port. Use sdf.org:70; enter the selector separately.", false)
+-            4 -> gview.message("Serial card not found. Start the emulator with -serialcard.", false)
+-            5 -> gview.message("Modem is not ready. Restart the client and check the connection.", false)
+-            64 -> gview.message("Cannot load x16net.bin. Put the matching binary beside this PRG.", false)
+-            66 -> gview.message("Transfer cancelled.", false)
+-            67 -> gview.message("Cannot create file. Choose a NEW filename; existing files are protected.", false)
+-            68 -> gview.message("Download exceeded the 1 MiB limit.", false)
+-            69 -> gview.message("Incomplete response. Press D for transfer diagnostics.", false)
+-            70 -> gview.message("Modem hangup failed. Press D for diagnostics.", false)
+-            71 -> gview.message("Could not replay WEATHER.GPH.", false)
+-            else -> gview.message("Transfer failed. Check the host, serial card and connection.", false)
++            2, 65 -> return "Timed out waiting for the server. Check the host and connection."
++            3 -> return "Invalid host:port. Use sdf.org:70; enter the selector separately."
++            4 -> return "Serial card not found. Start the emulator with -serialcard."
++            5 -> return "Modem is not ready. Restart the client and check the connection."
++            64 -> return "Cannot load x16net.bin. Put the matching binary beside this PRG."
++            66 -> return "Transfer cancelled."
++            67 -> return "Cannot create file. Choose a NEW filename; existing files are protected."
++            68 -> return "Download exceeded the 1 MiB limit."
++            69 -> return "Incomplete response. Press D for transfer diagnostics."
++            70 -> return "Modem hangup failed. Press D for diagnostics."
++            71 -> return "Could not replay WEATHER.GPH."
++            else -> return "Transfer failed. Check the host, serial card and connection."
+         }
+     }
+ 
+@@ -224,17 +252,27 @@ selector_prompt:
+         gview.footer()
+     }
+ 
++    ; Bank 2 holds the saved page. Bank 3 holds navigation history.
+     sub history_push() {
++        ubyte bank=@(0)
++        @(0)=HISTORY_BANK
+         if depth == 8 {
+             uword i
+-            for i in 0 to 2694 { @(history+i) = @(history+i+385) }
++            for i in 0 to 2694 { @(HISTORY+i) = @(HISTORY+i+385) }
+             depth = 7
+         }
+-        uword where = depth*385
+-        sys.memcopy(old_target, history+where, 385)
++        sys.memcopy(old_target, HISTORY+depth*385, 385)
++        @(0)=bank
+         depth++
+     }
+ 
++    sub history_load() {
++        ubyte bank=@(0)
++        @(0)=HISTORY_BANK
++        load_target(HISTORY+(depth-1)*385)
++        @(0)=bank
++    }
++
+     sub save_target(uword address) {
+         void gopher.copy(address, &gopher.endpoint, 128)
+         void gopher.copy(address+128, &gopher.selector, 256)
+@@ -252,7 +290,6 @@ selector_prompt:
+         gtrace.start_record("LINK BEGIN row=")
+         gtrace.number(gview.selected+1)
+         gtrace.finish()
+-        retry_pending=false
+         if not gopher.target(gview.selected) {
+             gtrace.event("LINK REJECTED")
+             notice("Informational, unsupported or malformed item.")
+@@ -300,6 +337,7 @@ selector_prompt:
+         }
+         load_target(old_target)
+         restore_page()
++        gview.invalid=true
+         gview.refresh()
+     }
+ }
+diff --git a/examples/gopher_view.p8 b/examples/gopher_view.p8
+index 976b8aa..4b31324 100644
+--- a/examples/gopher_view.p8
++++ b/examples/gopher_view.p8
+@@ -21,7 +21,22 @@ gview {
+     bool invalid = true
+     ubyte[80] @shared rowbuf
+     ubyte column
+-    ubyte last_row_drawn
++    const ubyte ERROR_COLOR = $04
++    const ubyte DIAG = $03
++    const ubyte DIAG_FOCUS = $30
++    uword transfer_notice
++    uword attempt_notice
++    uword attempt_target=memory("gopher_attempt_target",385,0)
++    uword attempt_bytes
++    ubyte attempt_status
++    ubyte attempt_receive
++    ubyte attempt_close
++    ubyte attempt_lsr
++    ubyte attempt_msr
++    bool attempt_dot
++    bool attempt_cutoff
++    ubyte attempt_tail_size
++    ubyte[4] attempt_tail
+ 
+     sub initialize() {
+         cx16.set_screen_mode(0)
+@@ -73,27 +88,46 @@ gview {
+     sub header() {
+         clear_buffer()
+         text("X16NET GOPHER | ")
++        if not gopher.terminated and not gopher.truncated and gopher.count>0 { text("[PARTIAL] ") }
+         text(&gopher.endpoint)
+         write_row(0, CHROME)
+         clear_buffer()
+-        text("Arrows/j/k Move  Enter Open  N/P Page  B Back  G Go  R Reload  D Details  Q Quit")
++        text("Arrows/j/k Move  Enter Open  N/P Page  B Back  G Go  R Reload  D Diag  Q Quit")
+         write_row(1, CHROME)
+     }
+ 
+     sub footer() {
++        if transfer_notice!=0 {
++            error_message(transfer_notice,58)
++            if gtrace.failed { error_message("Log write failed. D Save report  R Retry  G Go  Esc Dismiss",59) }
++            else { message("R Retry request  D Diagnostics  G Go  Esc Dismiss",true) }
++            return
++        }
+         clear_buffer()
+         text("Line ")
+         if gopher.count == 0 { number(0) } else { number(selected+1) }
+         append('/')
+         number(gopher.count)
+         text("  |  56 rows")
+-        if gopher.truncated { text("  |  Preview limit: 8 KiB / 256 lines") }
++        if gopher.truncated {
++            if gopher.terminated { text("  |  Transfer complete. Preview limited to ") }
++            else { text("  |  End marker not seen. Preview limited to ") }
++            number(gopher.count)
++            text(" rows")
++        }
+         else if not gopher.terminated and gopher.count > 0 { text("  |  Missing final dot") }
+         write_row(58, CHROME)
+-        if gtrace.failed { message("GOPHER.LOG write failed. Check the SD card.", true) }
++        if gtrace.failed { error_message("GOPHER.LOG write failed. Check the SD card.",59) }
+         else { message("Esc cancels a prompt or transfer.  Home/End: first/last line.", true) }
+     }
+ 
++    sub error_message(uword label, ubyte row) {
++        clear_buffer()
++        text("ERROR  ")
++        text(label)
++        write_row(row,ERROR_COLOR)
++    }
++
+     sub message(str label, bool second) {
+         clear_buffer()
+         text(label)
+@@ -125,51 +159,200 @@ gview {
+             }
+         }
+         write_row(screen_row, NORMAL)
+-        last_row_drawn=screen_row
+     }
+ 
+-    sub diagnostics() {
++    sub capture_attempt() {
++        attempt_bytes=gopher.received
++        attempt_status=gopher.status
++        attempt_receive=gopher.receive_status
++        attempt_close=gopher.close_status
++        attempt_lsr=gopher.uart_lsr
++        attempt_msr=gopher.uart_msr
++        attempt_dot=gopher.terminated
++        attempt_cutoff=gopher.drain_cutoff
++        attempt_tail_size=gopher.tail_size
++        sys.memcopy(&attempt_tail,&gopher.tail_bytes,attempt_tail_size)
++    }
++
++    sub record_failure() {
++        gtrace.start_record("TRANSFER ERROR endpoint=")
++        gtrace.field(attempt_target)
++        gtrace.field(" bytes=")
++        gtrace.number(attempt_bytes)
++        gtrace.field(" result=")
++        gtrace.number(attempt_status)
++        gtrace.field(" selector=")
++        gtrace.field(attempt_target+128)
++        gtrace.finish()
++    }
++
++    sub save_report(bool have_page) {
++        ; Explicit save also retries an earlier disk error.
++        gtrace.failed=false
++        gtrace.start_record("DIAGNOSTIC endpoint=")
++        gtrace.field(attempt_target)
++        gtrace.field(" bytes=")
++        gtrace.number(attempt_bytes)
++        gtrace.field(" result=")
++        gtrace.number(attempt_status)
++        gtrace.field(" dot=")
++        gtrace.number(attempt_dot as ubyte)
++        gtrace.field(" kind=")
++        gtrace.number(@(attempt_target+384))
++        gtrace.field(" selector=")
++        gtrace.field(attempt_target+128)
++        gtrace.finish()
++        gtrace.start_record("DIAGNOSTIC DETAILS receive=")
++        gtrace.number(attempt_receive)
++        gtrace.field(" hangup=")
++        gtrace.number(attempt_close)
++        gtrace.field(" lsr=")
++        gtrace.number(attempt_lsr)
++        gtrace.field(" msr=")
++        gtrace.number(attempt_msr)
++        gtrace.field(" drain_cutoff=")
++        gtrace.number(attempt_cutoff as ubyte)
++        gtrace.field(" tail=")
++        ubyte i=0
++        while i<attempt_tail_size {
++            gtrace.field(" ")
++            gtrace.number(attempt_tail[i])
++            i++
++        }
++        gtrace.finish()
++        if have_page {
++            gtrace.start_record("DIAGNOSTIC DISPLAYED endpoint=")
++            gtrace.field(&gopher.endpoint)
++            gtrace.field(" selector=")
++            gtrace.field(&gopher.selector)
++            gtrace.finish()
++        }
++    }
++
++    sub diagnostic_line(uword label, ubyte row, ubyte colors) {
+         clear_buffer()
+-        text("Endpoint ")
+-        text(&gopher.endpoint)
+-        write_row(4, CHROME)
++        if label!=0 { text(label) }
++        write_row(row,colors)
++    }
++
++    sub diagnostic_address(uword address, ubyte row) {
++        ; Keep the entire address or selector available even on long requests.
++        repeat {
++            clear_buffer()
++            text(address)
++            write_row(row,DIAG)
++            if column<WIDTH { break }
++            address+=WIDTH
++            row++
++        }
++    }
++
++    sub diagnostics(bool can_retry, bool have_page) -> bool {
++        ubyte choice=0
++        bool technical=false
++        bool retry_request=false
++        uword feedback=0
++        ubyte feedback_color=DIAG
+         clear_buffer()
+-        text("Selector ")
+-        text(&gopher.selector)
+-        write_row(5, CHROME)
++        ubyte row
++        for row in 0 to 59 { write_row(row,DIAG) }
++        diagnostic_line("  GOPHER DIAGNOSTICS",0,DIAG_FOCUS)
++        diagnostic_line("  Up/Down or J/K: Move   Enter: Select   Esc: Return to page",1,DIAG)
++        diagnostic_line("Attempted endpoint",10,DIAG)
++        diagnostic_address(attempt_target,11)
++        diagnostic_line("Attempted selector",14,DIAG)
++        if @(attempt_target+128)==0 { diagnostic_line("(root)",15,DIAG) }
++        else { diagnostic_address(attempt_target+128,15) }
++        diagnostic_line("Currently displayed endpoint",20,DIAG)
++        if have_page {
++            diagnostic_address(&gopher.endpoint,21)
++            diagnostic_line("Currently displayed selector",24,DIAG)
++            if gopher.selector[0]==0 { diagnostic_line("(root)",25,DIAG) }
++            else { diagnostic_address(&gopher.selector,25) }
++        } else { diagnostic_line("(no page)",21,DIAG) }
+         clear_buffer()
+-        text("Bytes received ")
+-        number(gopher.received)
+-        text("   Terminator ")
+-        if gopher.terminated { text("yes") } else { text("no") }
+-        text("   Parsed rows ")
+-        number(gopher.count)
+-        text("   Last screen row ")
+-        number(last_row_drawn)
+-        write_row(6, CHROME)
++        if attempt_status!=0 { text("ERROR  ") }
++        text("Bytes received: ")
++        number(attempt_bytes)
++        text("   End marker: ")
++        if attempt_dot { text("seen") } else { text("not seen") }
++        text("   Result: ")
++        if attempt_status!=0 { number(attempt_status) write_row(30,ERROR_COLOR) }
++        else { text("OK") write_row(30,DIAG) }
++        if attempt_notice!=0 { error_message(attempt_notice,29) }
++        repeat {
++            diagnostic_option("Transfer summary",3,choice==0)
++            diagnostic_option("Technical details",4,choice==1)
++            diagnostic_option("Save report to GOPHER.LOG",5,choice==2)
++            if can_retry { diagnostic_option("Retry request",6,choice==3) }
++            else { diagnostic_option("Retry request (no failed page request)",6,choice==3) }
++            diagnostic_option("Return to page",7,choice==4)
++            if technical { diagnostic_details() }
++            else {
++                diagnostic_line(0,32,DIAG)
++                diagnostic_line(0,33,DIAG)
++            }
++            diagnostic_line(feedback,35,feedback_color)
++            ubyte key=txt.waitkey()
++            when key {
++                27 -> break
++                17, 'j', 'J' -> { if choice<4 { choice++ } }
++                145, 'k', 'K' -> { if choice>0 { choice-- } }
++                13 -> {
++                    feedback=0
++                    feedback_color=DIAG
++                    when choice {
++                        0 -> technical=false
++                        1 -> technical=true
++                        2 -> {
++                            save_report(have_page)
++                            if gtrace.failed {
++                                feedback="ERROR  Could not save GOPHER.LOG. Check the disk and try again."
++                                feedback_color=ERROR_COLOR
++                            } else { feedback="Report appended to GOPHER.LOG." }
++                        }
++                        3 -> {
++                            if can_retry { retry_request=true }
++                            else { feedback="There is no failed page request to retry." }
++                        }
++                        4 -> break
++                    }
++                    if retry_request or choice==4 { break }
++                }
++            }
++        }
++        invalid=true
++        refresh()
++        return retry_request
++    }
++
++    sub diagnostic_option(uword label, ubyte row, bool active) {
++        if active { diagnostic_line(label,row,DIAG_FOCUS) }
++        else { diagnostic_line(label,row,DIAG) }
++    }
++
++    sub diagnostic_details() {
+         clear_buffer()
+-        text("Receive status ")
+-        number(gopher.receive_status)
+-        text("   Hangup ")
+-        number(gopher.close_status)
+-        text("   Final LSR ")
+-        number(gopher.uart_lsr)
+-        text("   Final MSR ")
+-        number(gopher.uart_msr)
+-        write_row(7, CHROME)
++        text("Receive: ")
++        number(attempt_receive)
++        text("   Hangup: ")
++        number(attempt_close)
++        text("   LSR: ")
++        number(attempt_lsr)
++        text("   MSR: ")
++        number(attempt_msr)
++        text("   Drain cutoff: ")
++        number(attempt_cutoff as ubyte)
++        write_row(32,DIAG)
+         clear_buffer()
+-        text("Trailing wire bytes")
++        text("Trailing wire bytes:")
+         ubyte i=0
+-        while i<gopher.tail_size {
++        while i<attempt_tail_size {
+             append(32)
+-            number(gopher.tail_bytes[i])
++            number(attempt_tail[i])
+             i++
+         }
+-        write_row(8, CHROME)
+-        message("Photograph these rows if a transfer was incomplete. Press any key.", false)
+-        void txt.waitkey()
+-        invalid=true
+-        refresh()
++        write_row(33,DIAG)
+     }
+ 
+     sub new_page() {
+@@ -199,7 +382,6 @@ gview {
+         ubyte row
+         ubyte delta
+         if invalid {
+-            last_row_drawn=0
+             header()
+             for row in FIRST to LAST {
+                 if gtrace.enabled and ((row-FIRST)&7)==0 {
