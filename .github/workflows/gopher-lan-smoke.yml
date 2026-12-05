@@ -369,6 +369,39 @@ jobs:
                 throw 'Portable probe runs do not have two independent History folders.'
               }
             }
+            $transcriptPath = $formType.GetField('gopherTranscript', 36).GetValue($form)
+            $beforeAbsent = (Select-String -LiteralPath $transcriptPath -Pattern 'selector /x16net-fixture|selector /timing-gap').Count
+            foreach ($run in $runs) {
+              $sourceDirectory = $run.Command.WorkingDirectory
+              $absentDirectory = Join-Path $env:RUNNER_TEMP ("absent-" + $run.NetworkCard)
+              Copy-Item -LiteralPath $sourceDirectory -Destination $absentDirectory -Recurse
+              $absentLog = Join-Path $absentDirectory 'GOPHER.LOG'
+              Remove-Item -LiteralPath $absentLog
+              $missingFlag = if ($run.NetworkCard -eq 'Calypso') { '-calypsocard' } else { '-serialcard' }
+              $absentArguments = $run.Command.Arguments.Replace($sourceDirectory, $absentDirectory) -replace (" " + $missingFlag + "(?= |$)"), ''
+              $process = Start-Process -FilePath $run.Command.Exe -ArgumentList $absentArguments -WorkingDirectory $absentDirectory -PassThru
+              try {
+                $deadline = [DateTime]::UtcNow.AddSeconds(15)
+                $record = $null
+                do {
+                  [Windows.Forms.Application]::DoEvents()
+                  if (Test-Path -LiteralPath $absentLog) {
+                    $record = Get-Content -LiteralPath $absentLog -Raw -ErrorAction SilentlyContinue
+                    if ($record -like '*ACTIVE BACKEND NONE INIT STATUS 4*') { break }
+                  }
+                  Start-Sleep -Milliseconds 100
+                } while (!$process.HasExited -and [DateTime]::UtcNow -lt $deadline)
+                if ($record -notlike '*ACTIVE BACKEND NONE INIT STATUS 4*') {
+                  throw "Unexpected guest result with the $($run.NetworkCard) card absent. $record"
+                }
+                if ((Select-String -LiteralPath $transcriptPath -Pattern 'selector /x16net-fixture|selector /timing-gap').Count -ne $beforeAbsent) {
+                  throw 'An absent-card run sent an unexpected fixture request.'
+                }
+              } finally {
+                if (!$process.HasExited) { Stop-Process -Id $process.Id }
+                $process.Dispose()
+              }
+            }
             $kit = $kitType.GetConstructor([type[]] @([string])).Invoke([object[]] @([string] $socketKit))
             $exportFiles = $kitType.GetMethod('ReadExportFiles', 36).Invoke($kit, $null)
             $exportFiles.Add('CARD.CFG', $cardConfig.Invoke($null, [object[]] @($true)))
