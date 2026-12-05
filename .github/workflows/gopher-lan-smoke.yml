@@ -112,6 +112,21 @@ jobs:
               throw "Installed kit hash mismatch for $($entry.Name)."
             }
           }
+          $detector = $assembly.GetType('CommanderX16.SerialNetworkOverlay', $true).GetMethod('Detect')
+          if ($detector.Invoke($null, [object[]] @($emu)) -ne '0.2.1') {
+            throw 'The launcher did not recognize the previous Serial/Network overlay.'
+          }
+          $request = Get-Content -LiteralPath $overlayRequest -Raw | ConvertFrom-Json
+          $request.Overwrite = $true
+          $request | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $overlayRequest -Encoding UTF8
+          & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File (Join-Path $destination 'X16.ps1') -RequestFile $overlayRequest -ResultFile $overlayResult
+          if ($LASTEXITCODE -ne 0) {
+            if (Test-Path $overlayResult) { Get-Content $overlayResult }
+            throw 'Could not update the existing R49 overlay from the installed launcher.'
+          }
+          if ((Get-Content -LiteralPath $overlayResult -Raw | ConvertFrom-Json).Exe -ne $emu) {
+            throw 'Updating the overlay changed the emulator path.'
+          }
           $store = [Activator]::CreateInstance($storeType, [object[]] @([string] $state))
           $data = $storeType.GetProperty('Data').GetValue($store)
           $emulator = $data.GetType().GetField('Emulators').GetValue($data)[0]
