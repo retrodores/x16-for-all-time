@@ -18,3 +18,10 @@ its corresponding source, build recipe, and license. Run
 `make build/net.bin` in the archive's x16 directory with 64tass installed.
 The launcher guest probe is built from Scripts/GopherProbe/probe.asm with
 `64tass -B -D calypso=1 -o CPROBE.PRG probe.asm`.
+
+## Native browser
+
+Run GOPHER.PRG beside NET.BIN. Enter the fixture hostname or IPv4 address,
+its TCP port, and /lab. The original browser is Andrew Gillham’s. The
+bundled build includes the endpoint and Prog8 compatibility changes in
+gillham-endpoint.patch. See GILLHAM-LICENSE for the full BSD-2-Clause notice.

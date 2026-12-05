@@ -1,0 +1,24 @@
+{
+  "repository": "retrodores/x16net",
+  "commit": "b9b3d3b1d6b6ef5bdc48d91fe287e9409c4d443e",
+  "build": "make portable-gopher",
+  "fixture_version": 1,
+  "sockets_abi": "1.0",
+  "calypso_driver": {
+    "repository": "https://codeberg.org/smrobtzz/x16-esp-fw",
+    "release": "9",
+    "license": "GPL-3.0-only",
+    "source": "net-bin-source.tar.gz"
+  },
+  "sha256": {
+    "GOPHER.PRG": "f3855dfe882cb2685773fa1f7f5e61a371889d5ae4becc1293bb4884c11c8320",
+    "LICENSE": "012dfee11dd277259d1bf656e105e2cf6781da24536f19eaea5deab39f4b3183",
+    "NET.BIN": "d72b018201759aa1d772cffaff483883e5cf885f6b93aa6274b62dfc6268b1bb",
+    "README.md": "186b0e1af86102724afe9157ad4e82a729505c57f1abe1064a71be5d5da7c842",
+    "SPROBE.PRG": "318bf8a5304b18ac6bc6fd8a5a184fbb54c0165a2e9c9dc1dd638dd7fc593550",
+    "fixture.json": "f5a35a81a44a74a3651366dac2169da231ad8280144417920206273cca7a3b90",
+    "net-bin-source.tar.gz": "b600f7c068bfb6b6668ee9697b9e6b4cebd8004052f70a98d868b77be1b0bc07",
+    "sockets.bin": "c2feac4bc62a139e022567698b29bd482e78eba9b677da601ea9e46b60c3dbc3",
+    "x16net.bin": "d22b795b5f810107745c62777f9a1bee8d5ba8c73a8599d5961fba1e152c5263"
+  }
+}

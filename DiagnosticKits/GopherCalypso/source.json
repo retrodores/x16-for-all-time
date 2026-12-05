@@ -6,7 +6,17 @@
   "sha256": {
     "CPROBE.PRG": "79bc3b85ca093b2066145aa6ff0489c7f210d1171042e274a3ff10fbe8030ad8",
     "NET.BIN": "d72b018201759aa1d772cffaff483883e5cf885f6b93aa6274b62dfc6268b1bb",
-    "README.md": "27ade53a5bfb8a080e53ce057fe8b2b28eb6c41bb3c04d5c69ac0730fd3eae61",
-    "net-bin-source.tar.gz": "b600f7c068bfb6b6668ee9697b9e6b4cebd8004052f70a98d868b77be1b0bc07"
+    "README.md": "6ee27fd2cbe422891f61f5021ea86d7d78ce295beaba92ba8fbbc33580575837",
+    "net-bin-source.tar.gz": "b600f7c068bfb6b6668ee9697b9e6b4cebd8004052f70a98d868b77be1b0bc07",
+    "GOPHER.PRG": "c1cbd867ae2a68b20b1beedfe9b33e7731698dc5c25a7754eec3bb25b63a1098",
+    "GILLHAM-LICENSE": "4649786d5118452ddf64913eb30031b61ffa49be3328c702087cd4aa0ac2b5c2",
+    "gillham-endpoint.patch": "cd8eaed71eac3d912ba12ae9ee783339e6994cd66cde5232b3c294cc98e73b9c"
+  },
+  "browser": {
+    "repository": "https://github.com/gillham/X16",
+    "commit": "5c159183c57444e2a54ebb270f2736937133dd45",
+    "patch": "gillham-endpoint.patch",
+    "compiler": "Prog8 14.0-BETA3",
+    "license": "BSD-2-Clause"
   }
 }
