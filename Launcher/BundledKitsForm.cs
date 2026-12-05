@@ -15,13 +15,13 @@ namespace CommanderX16
 {
     internal sealed class BundledKitsForm : Form
     {
-        internal static void Show(Form owner, IPEndPoint hardwareEndpoint = null, string networkCard = null)
+        internal static void Show(Form owner, IPEndPoint hardwareEndpoint = null, string networkCard = null, bool sockets = false)
         {
-            using (var form = new BundledKitsForm(hardwareEndpoint, networkCard))
+            using (var form = new BundledKitsForm(hardwareEndpoint, networkCard, sockets))
                 form.ShowDialog(owner);
         }
 
-        private BundledKitsForm(IPEndPoint hardwareEndpoint, string networkCard)
+        private BundledKitsForm(IPEndPoint hardwareEndpoint, string networkCard, bool sockets)
         {
             Text = "Bundled programs";
             Font = new Font("Segoe UI", 10);
@@ -40,6 +40,10 @@ namespace CommanderX16
 
             var kitPicker = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList };
             var programPicker = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList };
+            var cardPicker = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
+            cardPicker.Items.AddRange(new object[] { "TexElec Serial", "Calypso" });
+            cardPicker.SelectedIndex = networkCard == "Calypso" ? 1 : 0;
+            var cardRow = MainForm.Pair("Network card", cardPicker);
             var details = new TextBox { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical };
             var body = MainForm.Table();
             body.AutoSize = false;
@@ -48,6 +52,7 @@ namespace CommanderX16
             Controls.Add(body);
             MainForm.AddRow(body, MainForm.Pair("Kit", kitPicker));
             MainForm.AddRow(body, MainForm.Pair("Program", programPicker));
+            MainForm.AddRow(body, cardRow);
             MainForm.AddRow(body, details, SizeType.Percent, 100);
 
             BundledKit CurrentKit() => (BundledKit)kitPicker.SelectedItem;
@@ -55,7 +60,7 @@ namespace CommanderX16
             CancelButton = close;
             MainForm.AddRow(body, MainForm.Flow(
                 MainForm.Button("Open bundled files", () => Try(() => OpenFolder(CurrentKit().DirectoryPath))),
-                MainForm.Button("Copy kit to SD card or folder…", () => Try(() => CopyKit(CurrentKit(), hardwareEndpoint))),
+                MainForm.Button("Copy kit to SD card or folder…", () => Try(() => CopyKit(CurrentKit(), hardwareEndpoint, cardPicker.SelectedIndex == 1))),
                 close));
 
             programPicker.SelectedIndexChanged += (sender, args) =>
@@ -72,12 +77,13 @@ namespace CommanderX16
             };
             kitPicker.SelectedIndexChanged += (sender, args) =>
             {
+                cardRow.Visible = CurrentKit().PortableSockets;
                 programPicker.Items.Clear();
                 programPicker.Items.AddRange(CurrentKit().Programs.Cast<object>().ToArray());
                 programPicker.SelectedIndex = 0;
             };
             kitPicker.Items.AddRange(kits.Cast<object>().ToArray());
-            kitPicker.SelectedItem = kits.FirstOrDefault(kit => kit.NetworkCard == networkCard) ?? kits[0];
+            kitPicker.SelectedItem = kits.FirstOrDefault(kit => sockets ? kit.PortableSockets : !kit.PortableSockets && kit.NetworkCard == networkCard) ?? kits[0];
         }
 
         private void Try(Action action)
@@ -89,13 +95,15 @@ namespace CommanderX16
         private static void OpenFolder(string path) =>
             Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
 
-        private void CopyKit(BundledKit kit, IPEndPoint hardwareEndpoint)
+        private void CopyKit(BundledKit kit, IPEndPoint hardwareEndpoint, bool useCalypso)
         {
             using (var picker = new FolderBrowserDialog { Description = "Choose an SD card or a folder for the kit" })
             {
                 if (picker.ShowDialog(this) != DialogResult.OK) return;
                 var destination = Path.Combine(picker.SelectedPath, kit.ExportFolder);
                 var files = kit.ReadExportFiles();
+                if (kit.PortableSockets)
+                    files.Add("CARD.CFG", BundledKit.CardConfig(useCalypso));
                 var conflicts = BundledKit.Conflicts(destination, files);
                 if (conflicts.Length != 0)
                 {
@@ -113,7 +121,7 @@ namespace CommanderX16
                     return;
 
                 BundledKit.CopyTo(destination, files);
-                if (hardwareEndpoint != null && kit.NetworkCard != null &&
+                if (hardwareEndpoint != null && (kit.NetworkCard != null || kit.PortableSockets) &&
                     LauncherDialogs.Confirm(this, "Write @" + hardwareEndpoint + " to FIXTURE.CFG in " +
                         destination + "? This replaces any existing FIXTURE.CFG there.", "Configure the physical X16"))
                     BundledKit.WriteFixtureConfig(destination, hardwareEndpoint);
@@ -131,6 +139,7 @@ namespace CommanderX16
         public string Name => manifest.Name;
         public string ExportFolder => manifest.ExportFolder;
         public string Emulator => manifest.Emulator;
+        public bool PortableSockets => manifest.PortableSockets;
         public string NetworkCard => manifest.NetworkCard;
         public string FixtureProbe => manifest.FixtureProbe;
         public IEnumerable<string> Programs => manifest.Programs.Keys;
@@ -206,6 +215,8 @@ namespace CommanderX16
             }
         }
 
+        internal static byte[] CardConfig(bool useCalypso) => Encoding.ASCII.GetBytes(useCalypso ? "C" : "T");
+
         internal static void WriteFixtureConfig(string folder, IPEndPoint endpoint)
         {
             var path = Path.Combine(folder, "FIXTURE.CFG");
@@ -238,6 +249,7 @@ namespace CommanderX16
         {
             [DataMember(Name = "name")] public string Name { get; set; }
             [DataMember(Name = "export_folder")] public string ExportFolder { get; set; }
+            [DataMember(Name = "portable_sockets")] public bool PortableSockets { get; set; }
             [DataMember(Name = "network_card")] public string NetworkCard { get; set; }
             [DataMember(Name = "fixture_probe")] public string FixtureProbe { get; set; }
             [DataMember(Name = "emulator")] public string Emulator { get; set; }

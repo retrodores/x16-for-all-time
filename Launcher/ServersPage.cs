@@ -37,9 +37,14 @@ namespace CommanderX16
             var kitStatus = new Label { AutoSize = true, Name = "GopherKitStatus" };
             var texElec = new BundledKit(BundledGopher);
             var calypso = new BundledKit(Path.Combine(Path.GetDirectoryName(BundledGopher), "GopherCalypso"));
+            var sockets = new BundledKit(Path.Combine(Path.GetDirectoryName(BundledGopher), "GopherSockets"));
             var cards = new[] { texElec, calypso };
             var card = new ComboBox { Name = "GopherNetworkCard", DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
             card.Items.AddRange(cards.Select(kit => (object)kit.NetworkCard).ToArray());
+            var access = new ComboBox { Name = "GopherAccessMethod", DropDownStyle = ComboBoxStyle.DropDownList };
+            access.Items.AddRange(new object[] { "Native driver", "Portable sockets" });
+            access.SelectedIndex = 0;
+            var enableBothCards = new CheckBox { Name = "GopherEnableBothCards", Text = "Enable both emulator cards", AutoSize = true };
             var program = new ComboBox { Name = "GopherDiagnostic", DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
             var emulatorPicker = new ComboBox { Name = "GopherEmulator", DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
             var both = Button("Run on both cards");
@@ -47,11 +52,14 @@ namespace CommanderX16
             var results = new Label { Name = "GopherGuestResults", AutoSize = true };
             bool checking = false;
             string probeOutput = null;
-            BundledKit CurrentKit() => cards[card.SelectedIndex];
+            BundledKit CurrentCard() => cards[card.SelectedIndex];
+            BundledKit CurrentKit() => access.SelectedIndex == 1 ? sockets : CurrentCard();
+            bool BothEnabled() => CurrentKit().PortableSockets && enableBothCards.Checked;
             bool IsProbe() => (string)program.SelectedItem == CurrentKit().FixtureProbe;
             Emulator[] Eligible(BundledKit kit) => store.Data.Emulators.Where(item =>
                 item.UpstreamOptions && File.Exists(item.Exe) &&
-                (kit == calypso ? item.SupportsCalypsoCard : item.SupportsSerialCard)).ToArray();
+                (BothEnabled() ? item.SupportsCalypsoCard && item.SupportsSerialCard :
+                    kit == calypso ? item.SupportsCalypsoCard : item.SupportsSerialCard)).ToArray();
             var transcript = new TextBox { ReadOnly = true, Multiline = true, ScrollBars = ScrollBars.Both,
                 WordWrap = false, Dock = DockStyle.Fill };
             var autoScroll = new CheckBox { Text = "Auto-scroll", Checked = true, AutoSize = true };
@@ -70,7 +78,7 @@ namespace CommanderX16
             {
                 bool listening = gopher != null;
                 var selectedEmulator = (Emulator)emulatorPicker.SelectedItem;
-                var emulators = Eligible(CurrentKit());
+                var emulators = Eligible(CurrentCard());
                 if (!emulatorPicker.Items.Cast<Emulator>().SequenceEqual(emulators))
                 {
                     emulatorPicker.Items.Clear();
@@ -78,7 +86,8 @@ namespace CommanderX16
                     if (emulators.Length > 0)
                         emulatorPicker.SelectedItem = emulators.FirstOrDefault(item => item.Id == selectedEmulator?.Id) ?? emulators[0];
                 }
-                card.Enabled = program.Enabled = emulatorPicker.Enabled = !checking;
+                card.Enabled = access.Enabled = program.Enabled = emulatorPicker.Enabled = enableBothCards.Enabled = !checking;
+                enableBothCards.Visible = CurrentKit().PortableSockets;
                 upgrade.Visible = emulators.Length == 0;
                 both.Visible = IsProbe();
                 both.Enabled = !checking && !launching && cards.All(kit => Eligible(kit).Length > 0);
@@ -95,7 +104,8 @@ namespace CommanderX16
                 try
                 {
                     paths.Text = probeOutput ?? (listening ? gopherOutput : ResolveGopherOutput());
-                    kitStatus.Text = IsProbe() ? "Bundled " + CurrentKit().NetworkCard + " kit · Gopher fixture v1" :
+                    kitStatus.Text = CurrentKit() != texElec || IsProbe() ?
+                        CurrentKit().Name + " · Gopher fixture v1" :
                         gopherKit == null ? "Bundled kit · Gopher fixture v1" : DescribeExternalGopherKit();
                 }
                 catch (Exception error)
@@ -211,26 +221,28 @@ namespace CommanderX16
                 StartListener();
                 return Task.CompletedTask;
             }, "Starting the Gopher fixture");
-            async Task LaunchDiagnostic(BundledKit kit, string programName, Emulator emulator)
+            async Task LaunchDiagnostic(BundledKit kit, BundledKit selectedCard, string programName, Emulator emulator)
             {
                 bool probe = programName == kit.FixtureProbe;
                 StartListener();
                 string folder = gopherOutput;
-                if (probe)
+                if (probe || kit != texElec)
                 {
                     folder = Path.Combine(gopherOutput, kit.ExportFolder + "-" + Guid.NewGuid().ToString("N").Substring(0, 8));
-                    BundledKit.CopyTo(folder, kit.ReadExportFiles());
+                    var files = kit.ReadExportFiles();
+                    if (kit.PortableSockets) files.Add("CARD.CFG", BundledKit.CardConfig(selectedCard == calypso));
+                    BundledKit.CopyTo(folder, files);
                     probeOutput = folder;
                 }
                 else probeOutput = null;
                 BundledKit.WriteFixtureConfig(folder, gopher.Endpoint);
                 string path = Path.Combine(folder, programName);
-                var settings = new Profile { AutoRun = true, EnableSerialCard = kit == texElec,
-                    EnableCalypsoCard = kit == calypso, Extra = "", Cpu = "-c02", Mhz = "8", Scale = "2", FsRoot = folder };
+                var settings = new Profile { AutoRun = true, EnableSerialCard = BothEnabled() || selectedCard == texElec,
+                    EnableCalypsoCard = BothEnabled() || selectedCard == calypso, Extra = "", Cpu = "-c02", Mhz = "8", Scale = "2", FsRoot = folder };
                 var request = Launch.Prepare(emulator, settings, path, true);
-                Log("Launching " + programName + " · " + kit.NetworkCard + " · " + emulator.Name + " · " + folder);
+                Log("Launching " + programName + " · " + selectedCard.NetworkCard + " · " + access.Text + " · " + emulator.Name + " · " + folder);
                 var entry = new RunHistoryEntry { Name = Path.GetFileNameWithoutExtension(path), Path = path,
-                    Mode = "Servers", NetworkCard = kit.NetworkCard };
+                    Mode = "Servers", NetworkCard = selectedCard.NetworkCard, NetworkAccess = access.Text };
                 launching = true;
                 try
                 {
@@ -240,7 +252,7 @@ namespace CommanderX16
                 finally { launching = false; RefreshPreview(); }
                 if (!probe) return;
 
-                string logPath = Path.Combine(folder, "FIXTURE.LOG");
+                string logPath = Path.Combine(folder, kit.PortableSockets ? "GOPHER.LOG" : "FIXTURE.LOG");
                 for (int seconds = 0; seconds < 25 && !IsDisposed; seconds++)
                 {
                     try
@@ -248,9 +260,20 @@ namespace CommanderX16
                         if (File.Exists(logPath))
                         {
                             string line = File.ReadAllText(logPath).Trim();
-                            if (line.Contains("PASS 40 BYTES CHECKSUM 52824") || line.StartsWith("FAIL:", StringComparison.Ordinal))
+                            string summary = line;
+                            if (kit.PortableSockets)
                             {
-                                string result = kit.NetworkCard + " · Guest " + line;
+                                var records = line.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+                                string backend = records.FirstOrDefault(record => record.Contains("ACTIVE BACKEND "));
+                                string verdict = records.LastOrDefault(record => record.Contains("RECONNECT PASS") || record.Contains("FAIL "));
+                                if (backend == null || (verdict == null && backend.Contains(" INIT STATUS 0"))) summary = null;
+                                else summary = backend + (verdict == null ? "" : " · " + verdict);
+
+                            }
+                            if (summary != null && (kit.PortableSockets || line.Contains("PASS 40 BYTES CHECKSUM 52824") ||
+                                line.StartsWith("FAIL:", StringComparison.Ordinal)))
+                            {
+                                string result = selectedCard.NetworkCard + " · Guest " + summary;
                                 results.Text += (results.Text.Length == 0 ? "" : Environment.NewLine) + result;
                                 Log(result);
                                 return;
@@ -261,7 +284,7 @@ namespace CommanderX16
                     await Task.Delay(1000);
                 }
                 if (IsDisposed) return;
-                string missing = kit.NetworkCard + " · No guest result. Check the emulator and " + folder;
+                string missing = selectedCard.NetworkCard + " · No guest result. Check the emulator and " + folder;
                 results.Text += (results.Text.Length == 0 ? "" : Environment.NewLine) + missing;
                 Log(missing);
             }
@@ -279,14 +302,15 @@ namespace CommanderX16
                 {
                     if (compare)
                     {
-                        var other = kit == texElec ? calypso : texElec;
+                        var other = CurrentCard() == texElec ? calypso : texElec;
+                        var otherKit = kit.PortableSockets ? kit : other;
                         var otherEmulator = Eligible(other).FirstOrDefault(item => item.Id == emulator.Id) ??
                             Eligible(other).FirstOrDefault();
                         if (otherEmulator == null) throw new InvalidOperationException("Register an emulator for " + other.NetworkCard + ".");
-                        await LaunchDiagnostic(kit, kit.FixtureProbe, emulator);
-                        if (!IsDisposed) await LaunchDiagnostic(other, other.FixtureProbe, otherEmulator);
+                        await LaunchDiagnostic(kit, CurrentCard(), kit.FixtureProbe, emulator);
+                        if (!IsDisposed) await LaunchDiagnostic(otherKit, other, otherKit.FixtureProbe, otherEmulator);
                     }
-                    else await LaunchDiagnostic(kit, (string)program.SelectedItem, emulator);
+                    else await LaunchDiagnostic(kit, CurrentCard(), (string)program.SelectedItem, emulator);
                 }
                 finally { checking = false; }
             }, "Launching the diagnostic");
@@ -311,9 +335,11 @@ namespace CommanderX16
             PopulatePrograms();
             card.SelectedIndexChanged += (sender, args) =>
             {
-                store.Save(data => data.GopherNetworkCard = CurrentKit().NetworkCard);
+                store.Save(data => data.GopherNetworkCard = CurrentCard().NetworkCard);
                 PopulatePrograms();
             };
+            access.SelectedIndexChanged += (sender, args) => PopulatePrograms();
+            enableBothCards.CheckedChanged += (sender, args) => RefreshServerControls();
             program.SelectedIndexChanged += (sender, args) =>
             {
                 if (program.SelectedItem == null) return;
@@ -372,8 +398,9 @@ namespace CommanderX16
             AddRow(body, Pair("LAN adapter or IPv4", address, refreshAddresses));
             AddRow(body, Flow(endpoint, copyEndpoint, atGetTiming));
             AddRow(body, Pair("Network card", card));
+            AddRow(body, Pair("Access method", access, enableBothCards));
             AddRow(body, Pair("Emulator", emulatorPicker, upgrade));
-            AddRow(body, Pair("Diagnostic", program, runDiagnostic, both));
+            AddRow(body, Pair("Program", program, runDiagnostic, both));
             AddRow(body, results);
             WrapText(results, body);
             AddRow(body, Pair("Output folder", paths));
@@ -382,7 +409,7 @@ namespace CommanderX16
             AddRow(body, comparisonMode);
             AddRow(body, Flow(output, existing, bundled, config));
             AddRow(body, Flow(Button("Bundled programs…", () => Attempt(() => BundledKitsForm.Show(this,
-                    gopher != null && !IPAddress.IsLoopback(gopher.Endpoint.Address) ? gopher.Endpoint : null, CurrentKit().NetworkCard))),
+                    gopher != null && !IPAddress.IsLoopback(gopher.Endpoint.Address) ? gopher.Endpoint : null, CurrentCard().NetworkCard, CurrentKit().PortableSockets))),
                 Button("Copy all", () => Attempt(() => { if (transcript.TextLength > 0) Clipboard.SetText(transcript.Text); })), autoScroll));
             AddRow(body, transcript, SizeType.Percent, 100);
             AddRow(body, Flow(status, retry));

@@ -16,6 +16,7 @@ namespace CommanderX16
         [DataMember] public string Name;
         [DataMember] public string Mode;
         [DataMember(EmitDefaultValue = false)] public string NetworkCard;
+        [DataMember(EmitDefaultValue = false)] public string NetworkAccess;
         [DataMember] public string Path;
         [DataMember] public Request Command;
         [DataMember] public Emulator Emulator;
@@ -191,6 +192,8 @@ namespace CommanderX16
 
             var sdImage = Launch.OptionValue(command.Arguments, "-sdcard");
             historyDetails.Text = CommandPreview(command);
+            if (entry.NetworkAccess != null)
+                historyDetails.AppendText(Environment.NewLine + entry.NetworkAccess + " · " + entry.NetworkCard);
             if (!string.IsNullOrWhiteSpace(sdImage))
                 historyDetails.AppendText(Environment.NewLine + "SD card image: " + sdImage);
         }

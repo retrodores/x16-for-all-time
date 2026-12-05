@@ -2,7 +2,7 @@ name: Verify Gopher LAN and diagnostic kit
 
 on:
   push:
-    branches: [fix-gopher-lan-interface, calypso-overlay-draft]
+    branches: [fix-gopher-lan-interface, calypso-overlay-draft, calypso-portable-gopher-integration]
   workflow_dispatch:
 
 permissions:
@@ -315,6 +315,77 @@ jobs:
                 throw "Wrong launch flags, History or endpoint for $($test[0])."
               }
             }
+            $access = $page.Controls.Find('GopherAccessMethod', $true)[0]
+            $bothFlags = $page.Controls.Find('GopherEnableBothCards', $true)[0]
+            $cardPicker = $page.Controls.Find('GopherNetworkCard', $true)[0]
+            $cardPicker.SelectedItem = 'Calypso'
+            if (!$diagnostic.Items.Contains('GOPHER.PRG') -or !$diagnostic.Items.Contains('CPROBE.PRG')) {
+              throw 'The native Calypso browser and probe are not available.'
+            }
+            $access.SelectedItem = 'Portable sockets'
+            $diagnostic.SelectedItem = 'SPROBE.PRG'
+            $socketKit = Join-Path (Split-Path $installedKit) 'GopherSockets'
+            $socketManifest = Get-Content (Join-Path $socketKit 'source.json') -Raw | ConvertFrom-Json
+            foreach ($file in $socketManifest.sha256.PSObject.Properties) {
+              if ((Get-FileHash (Join-Path $socketKit $file.Name)).Hash -ne $file.Value) {
+                throw "Portable sockets installed hash mismatch for $($file.Name)"
+              }
+            }
+            $cardConfig = $kitType.GetMethod('CardConfig', 40)
+            foreach ($useBoth in @($false, $true)) {
+              $bothFlags.Checked = $useBoth
+              $compare.PerformClick()
+              $deadline = [DateTime]::UtcNow.AddSeconds(55)
+              do {
+                [Windows.Forms.Application]::DoEvents()
+                if ($compare.Enabled -and $guestResults.Text -like '*ACTIVE BACKEND TEXELEC*RECONNECT PASS*') { break }
+                Start-Sleep -Milliseconds 100
+              } while ([DateTime]::UtcNow -lt $deadline)
+              if ($guestResults.Text -notlike '*ACTIVE BACKEND CALYPSO INIT STATUS 0*RECONNECT PASS*' -or
+                  $guestResults.Text -notlike '*ACTIVE BACKEND TEXELEC INIT STATUS 0*RECONNECT PASS*' -or
+                  ![object]::ReferenceEquals($server, $serverField.GetValue($form))) {
+                throw ("Portable sockets checks failed. " + $guestResults.Text + ' ' + $page.Controls.Find('GopherStatus', $true)[0].Text)
+              }
+              $runs = @((Get-Content (Join-Path $state 'settings.json') -Raw | ConvertFrom-Json).History |
+                Where-Object Name -eq 'SPROBE' | Select-Object -Last 2)
+              foreach ($run in $runs) {
+                $cal = $run.NetworkCard -eq 'Calypso'
+                $letter = if ($cal) { 'C' } else { 'T' }
+                $argsText = $run.Command.Arguments
+                $directory = $run.Command.WorkingDirectory
+                $journal = Get-Content (Join-Path $directory 'GOPHER.LOG') -Raw
+                if ($run.NetworkAccess -ne 'Portable sockets' -or
+                    ($argsText -match '(?:^| )-calypsocard(?= |$)') -ne ($useBoth -or $cal) -or
+                    ($argsText -match '(?:^| )-serialcard(?= |$)') -ne ($useBoth -or !$cal) -or
+                    (Get-Content (Join-Path $directory 'CARD.CFG') -Raw) -ne $letter -or
+                    (Get-Content (Join-Path $directory 'FIXTURE.CFG') -Raw).Trim() -ne "@$boundEndpoint" -or
+                    $journal -notlike '*FIXTURE bytes=4867 checksum=33302*' -or
+                    (Get-FileHash $run.Path).Hash -ne $socketManifest.sha256.'SPROBE.PRG' -or
+                    (Get-FileHash (Join-Path $directory 'sockets.bin')).Hash -ne $socketManifest.sha256.'sockets.bin') {
+                  throw "Portable settings, guest log or runtime hashes are wrong for $($run.NetworkCard)."
+                }
+              }
+              if ($runs.Count -ne 2 -or $runs[0].Command.WorkingDirectory -eq $runs[1].Command.WorkingDirectory) {
+                throw 'Portable probe runs do not have two independent History folders.'
+              }
+            }
+            $kit = $kitType.GetConstructor([type[]] @([string])).Invoke([object[]] @([string] $socketKit))
+            $exportFiles = $kitType.GetMethod('ReadExportFiles', 36).Invoke($kit, $null)
+            $exportFiles.Add('CARD.CFG', $cardConfig.Invoke($null, [object[]] @($true)))
+            $copyArgs[0] = [string] (Join-Path $env:RUNNER_TEMP 'sockets-sd-export')
+            $copyArgs[1] = $exportFiles.PSObject.BaseObject
+            $kitType.GetMethod('CopyTo', 40).Invoke($null, $copyArgs)
+            $configArgs[0] = $copyArgs[0]
+            $kitType.GetMethod('WriteFixtureConfig', 40).Invoke($null, $configArgs)
+            if ((Get-Content (Join-Path $copyArgs[0] 'CARD.CFG') -Raw) -ne 'C' -or
+                (Get-Content (Join-Path $copyArgs[0] 'FIXTURE.CFG') -Raw).Trim() -ne "@$boundEndpoint") {
+              throw 'Portable SD configuration differs from the selected card or bound endpoint.'
+            }
+            foreach ($file in $socketManifest.sha256.PSObject.Properties) {
+              if ((Get-FileHash (Join-Path $copyArgs[0] $file.Name)).Hash -ne $file.Value) {
+                throw "Portable sockets export mismatch for $($file.Name)"
+              }
+            }
             Write-Host 'Verified installed hashes, dual-card guest checks, preserved run history, and LAN export.'
             (Find-Control $page 'Stop').PerformClick()
             [Windows.Forms.Application]::DoEvents()
@@ -331,10 +402,10 @@ jobs:
             $form.Dispose()
             $store.Dispose()
           }
-          Move-Item $setup 'dist\X16ForAllTime-1.0.11-Calypso-Draft-Setup.exe'
-          Get-FileHash 'dist\X16ForAllTime-1.0.11-Calypso-Draft-Setup.exe'
+          Move-Item $setup 'dist\X16ForAllTime-1.0.11-Portable-Gopher-Draft-Setup.exe'
+          Get-FileHash 'dist\X16ForAllTime-1.0.11-Portable-Gopher-Draft-Setup.exe'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: X16ForAllTime-Calypso-Draft
-          path: dist/X16ForAllTime-1.0.11-Calypso-Draft-Setup.exe
+          name: X16ForAllTime-Portable-Gopher-Draft
+          path: dist/X16ForAllTime-1.0.11-Portable-Gopher-Draft-Setup.exe
           if-no-files-found: error

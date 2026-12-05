@@ -1,0 +1,22 @@
+{
+  "name": "Gopher diagnostics for portable sockets",
+  "export_folder": "GOPHER-SOCKETS",
+  "emulator": "X16Emu R49 with Serial/Network overlay 0.3.0",
+  "portable_sockets": true,
+  "fixture_probe": "SPROBE.PRG",
+  "programs": {
+    "SPROBE.PRG": "Verify fixture bytes, checksums, and reconnect over the selected sockets backend.",
+    "GOPHER.PRG": "Browse Gopher through the selected sockets backend."
+  },
+  "companions": [
+    "sockets.bin",
+    "x16net.bin",
+    "NET.BIN"
+  ],
+  "documentation": [
+    "README.md",
+    "LICENSE",
+    "fixture.json",
+    "net-bin-source.tar.gz"
+  ]
+}
