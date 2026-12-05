@@ -21,6 +21,7 @@ namespace CommanderX16
         [DataMember] public int Format = 1;
         [DataMember] public string InstallParent;
         [DataMember(EmitDefaultValue = false)] public string RunFoldersRoot;
+        [DataMember(EmitDefaultValue = false)] public string GopherNetworkCard;
         [DataMember] public List<Emulator> Emulators = new List<Emulator>();
         [DataMember] public List<Profile> Profiles = new List<Profile>();
         [DataMember] public List<ProgramEntry> Programs = new List<ProgramEntry>();

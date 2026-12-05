@@ -1,0 +1,17 @@
+{
+  "name": "Gopher diagnostics for Calypso",
+  "export_folder": "GOPHER-CALYPSO",
+  "emulator": "X16Emu R49 with Serial/Network overlay 0.3.0 and Calypso enabled, 65C02 at 8 MHz",
+  "network_card": "Calypso",
+  "fixture_probe": "CPROBE.PRG",
+  "programs": {
+    "CPROBE.PRG": "Gopher fixture check over Calypso raw TCP. Verify 40 bytes and checksum 52,824."
+  },
+  "companions": [
+    "NET.BIN"
+  ],
+  "documentation": [
+    "README.md",
+    "net-bin-source.tar.gz"
+  ]
+}

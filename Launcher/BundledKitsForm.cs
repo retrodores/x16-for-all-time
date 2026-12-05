@@ -15,13 +15,13 @@ namespace CommanderX16
 {
     internal sealed class BundledKitsForm : Form
     {
-        internal static void Show(Form owner, IPEndPoint hardwareEndpoint = null)
+        internal static void Show(Form owner, IPEndPoint hardwareEndpoint = null, string networkCard = null)
         {
-            using (var form = new BundledKitsForm(hardwareEndpoint))
+            using (var form = new BundledKitsForm(hardwareEndpoint, networkCard))
                 form.ShowDialog(owner);
         }
 
-        private BundledKitsForm(IPEndPoint hardwareEndpoint)
+        private BundledKitsForm(IPEndPoint hardwareEndpoint, string networkCard)
         {
             Text = "Bundled programs";
             Font = new Font("Segoe UI", 10);
@@ -62,7 +62,8 @@ namespace CommanderX16
             {
                 if (!(programPicker.SelectedItem is string program)) return;
                 var kit = CurrentKit();
-                details.Text = program + Environment.NewLine + kit.Description(program) + Environment.NewLine + Environment.NewLine +
+                details.Text = program + Environment.NewLine + kit.Description(program) + Environment.NewLine +
+                    (kit.NetworkCard == null ? "" : "Network card: " + kit.NetworkCard + Environment.NewLine) + Environment.NewLine +
                     "Companion files: " + string.Join(", ", kit.Companions) + Environment.NewLine +
                     "Emulator: " + kit.Emulator + Environment.NewLine +
                     "Fixture version: " + kit.FixtureVersion + Environment.NewLine +
@@ -76,7 +77,7 @@ namespace CommanderX16
                 programPicker.SelectedIndex = 0;
             };
             kitPicker.Items.AddRange(kits.Cast<object>().ToArray());
-            kitPicker.SelectedIndex = 0;
+            kitPicker.SelectedItem = kits.FirstOrDefault(kit => kit.NetworkCard == networkCard) ?? kits[0];
         }
 
         private void Try(Action action)
@@ -112,7 +113,7 @@ namespace CommanderX16
                     return;
 
                 BundledKit.CopyTo(destination, files);
-                if (hardwareEndpoint != null && kit.ExportFolder == "GOPHER" &&
+                if (hardwareEndpoint != null && kit.NetworkCard != null &&
                     LauncherDialogs.Confirm(this, "Write @" + hardwareEndpoint + " to FIXTURE.CFG in " +
                         destination + "? This replaces any existing FIXTURE.CFG there.", "Configure the physical X16"))
                     BundledKit.WriteFixtureConfig(destination, hardwareEndpoint);
@@ -130,11 +131,13 @@ namespace CommanderX16
         public string Name => manifest.Name;
         public string ExportFolder => manifest.ExportFolder;
         public string Emulator => manifest.Emulator;
+        public string NetworkCard => manifest.NetworkCard;
+        public string FixtureProbe => manifest.FixtureProbe;
         public IEnumerable<string> Programs => manifest.Programs.Keys;
         public string[] Companions => manifest.Companions;
         public string SourceCommit => source.Commit;
         public int FixtureVersion => source.FixtureVersion;
-        internal string KitRevision => source.Hashes["x16net.bin"].Substring(0, 12);
+        internal string KitRevision => source.Hashes[Companions[0]].Substring(0, 12);
         internal string SourcePatch => source.SourcePatch;
         public string Description(string program) => manifest.Programs[program];
 
@@ -235,6 +238,8 @@ namespace CommanderX16
         {
             [DataMember(Name = "name")] public string Name { get; set; }
             [DataMember(Name = "export_folder")] public string ExportFolder { get; set; }
+            [DataMember(Name = "network_card")] public string NetworkCard { get; set; }
+            [DataMember(Name = "fixture_probe")] public string FixtureProbe { get; set; }
             [DataMember(Name = "emulator")] public string Emulator { get; set; }
             [DataMember(Name = "programs")] public Dictionary<string, string> Programs { get; set; }
             [DataMember(Name = "companions")] public string[] Companions { get; set; }

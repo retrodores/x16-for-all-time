@@ -1,0 +1,12 @@
+{
+  "repository": "https://codeberg.org/smrobtzz/x16-esp-fw",
+  "commit": "release 9",
+  "source_patch": "Scripts/GopherProbe/probe.asm",
+  "fixture_version": 1,
+  "sha256": {
+    "CPROBE.PRG": "79bc3b85ca093b2066145aa6ff0489c7f210d1171042e274a3ff10fbe8030ad8",
+    "NET.BIN": "d72b018201759aa1d772cffaff483883e5cf885f6b93aa6274b62dfc6268b1bb",
+    "README.md": "27ade53a5bfb8a080e53ce057fe8b2b28eb6c41bb3c04d5c69ac0730fd3eae61",
+    "net-bin-source.tar.gz": "b600f7c068bfb6b6668ee9697b9e6b4cebd8004052f70a98d868b77be1b0bc07"
+  }
+}

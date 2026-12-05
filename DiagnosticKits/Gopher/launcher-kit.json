@@ -1,13 +1,21 @@
 {
-  "name": "Gopher diagnostics",
+  "name": "Gopher diagnostics for TexElec",
   "export_folder": "GOPHER",
   "emulator": "X16Emu R49 with Serial/Network overlay, Serial Card enabled, 65C02 at 8 MHz",
   "programs": {
     "GTIMING.PRG": "Run the 12-pass response timing and journal diagnostic.",
     "GDIAG.PRG": "Run the Gopher diagnostic suite.",
     "GCOMPARE.PRG": "Compare raw TCP and modem Gopher requests.",
-    "GOPHER.PRG": "Browse Gopher menus and test full and deliberately short replies."
+    "GOPHER.PRG": "Browse Gopher menus and test full and deliberately short replies.",
+    "TPROBE.PRG": "Gopher fixture check over TexElec raw TCP. Verify 40 bytes and checksum 52,824."
   },
-  "companions": ["x16net.bin"],
-  "documentation": ["START-HERE.md", "LICENSE"]
+  "companions": [
+    "x16net.bin"
+  ],
+  "documentation": [
+    "START-HERE.md",
+    "LICENSE"
+  ],
+  "network_card": "TexElec Serial",
+  "fixture_probe": "TPROBE.PRG"
 }

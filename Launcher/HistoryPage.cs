@@ -15,6 +15,7 @@ namespace CommanderX16
         [DataMember] public DateTime Started;
         [DataMember] public string Name;
         [DataMember] public string Mode;
+        [DataMember(EmitDefaultValue = false)] public string NetworkCard;
         [DataMember] public string Path;
         [DataMember] public Request Command;
         [DataMember] public Emulator Emulator;
@@ -38,7 +39,7 @@ namespace CommanderX16
             Started.Ticks / TimeSpan.TicksPerMillisecond == other.Started.Ticks / TimeSpan.TicksPerMillisecond &&
             Path == other.Path && Name == other.Name && Command?.Arguments == other.Command?.Arguments;
 
-        public string Source => CatalogId != null ? "X16 Files" : KitPath != null ? "SD Card Kit" : "Local";
+        public string Source => NetworkCard != null ? "Servers · " + NetworkCard : CatalogId != null ? "X16 Files" : KitPath != null ? "SD Card Kit" : "Local";
         public bool CanDownload => CatalogId != null || KitPath != null;
 
         public RunHistoryEntry WithSettings(Emulator emulator, Profile options)
