@@ -159,6 +159,8 @@ jobs:
             throw 'An existing custom Calypso flag was lost or duplicated.'
           }
           Write-Host 'Verified overlay 0.3.0, all four card selections, and existing Calypso arguments.'
+          Copy-Item $setup 'dist\X16ForAllTime-1.0.11-Portable-Gopher-Draft-Setup.exe'
+          Get-FileHash 'dist\X16ForAllTime-1.0.11-Portable-Gopher-Draft-Setup.exe'
           $form = [Activator]::CreateInstance($formType, [object[]] @($store))
           try {
             $form.Show()
@@ -229,7 +231,8 @@ jobs:
             $deadline = [DateTime]::UtcNow.AddSeconds(15)
             do {
               [Windows.Forms.Application]::DoEvents()
-              $history = @((Get-Content (Join-Path $state 'settings.json') -Raw | ConvertFrom-Json).History)
+              $snapshot = Get-Content (Join-Path $state 'settings.json') -Raw -ErrorAction SilentlyContinue
+              if ($snapshot) { $history = @(($snapshot | ConvertFrom-Json).History) }
               $latest = $history | Where-Object { $_.Mode -eq 'Servers' -and $_.Name -eq 'GOPHER' } | Select-Object -First 1
               if (!$latest) { Start-Sleep -Milliseconds 100 }
             } until ($latest -or [DateTime]::UtcNow -gt $deadline)
@@ -328,6 +331,15 @@ jobs:
             if (!$diagnostic.Items.Contains('GOPHER.PRG') -or !$diagnostic.Items.Contains('CPROBE.PRG')) {
               throw 'The native Calypso browser and probe are not available.'
             }
+            # LAN stays covered by the native checks and the SD export below.
+            # Run the emulator integration matrix against one loopback listener.
+            $lanEndpoint = $boundEndpoint
+            (Find-Control $page 'Stop').PerformClick()
+            $lan.Checked = $false
+            Check-Listener '127.0.0.1' $true
+            $server = $serverField.GetValue($form)
+            $boundEndpoint = $server.GetType().GetProperty('Endpoint', 36).GetValue($server)
+            $output = $page.Controls.Find('GopherOutputPath', $true)[0].Text
             $access.SelectedIndex = 1
             $diagnostic.SelectedIndex = $diagnostic.Items.IndexOf('SPROBE.PRG')
             [Windows.Forms.Application]::DoEvents()
@@ -425,9 +437,10 @@ jobs:
             $copyArgs[1] = $exportFiles.PSObject.BaseObject
             $kitType.GetMethod('CopyTo', 40).Invoke($null, $copyArgs)
             $configArgs[0] = $copyArgs[0]
+            $configArgs[1] = $lanEndpoint.PSObject.BaseObject
             $kitType.GetMethod('WriteFixtureConfig', 40).Invoke($null, $configArgs)
             if ((Get-Content (Join-Path $copyArgs[0] 'CARD.CFG') -Raw) -ne 'C' -or
-                (Get-Content (Join-Path $copyArgs[0] 'FIXTURE.CFG') -Raw).Trim() -ne "@$boundEndpoint") {
+                (Get-Content (Join-Path $copyArgs[0] 'FIXTURE.CFG') -Raw).Trim() -ne "@$lanEndpoint") {
               throw 'Portable SD configuration differs from the selected card or bound endpoint.'
             }
             foreach ($file in $socketManifest.sha256.PSObject.Properties) {
@@ -438,6 +451,7 @@ jobs:
             Write-Host 'Verified installed hashes, dual-card guest checks, preserved run history, and LAN export.'
             (Find-Control $page 'Stop').PerformClick()
             [Windows.Forms.Application]::DoEvents()
+            $lan.Checked = $true
             $picker.SelectedIndex = -1
             $picker.Text = '127.0.0.1'
             (Find-Control $page 'Start').PerformClick()
@@ -451,9 +465,8 @@ jobs:
             $form.Dispose()
             $store.Dispose()
           }
-          Move-Item $setup 'dist\X16ForAllTime-1.0.11-Portable-Gopher-Draft-Setup.exe'
-          Get-FileHash 'dist\X16ForAllTime-1.0.11-Portable-Gopher-Draft-Setup.exe'
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - if: ${{ !cancelled() && hashFiles('dist/X16ForAllTime-1.0.11-Portable-Gopher-Draft-Setup.exe') != '' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: X16ForAllTime-Portable-Gopher-Draft
           path: dist/X16ForAllTime-1.0.11-Portable-Gopher-Draft-Setup.exe
