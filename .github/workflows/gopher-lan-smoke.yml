@@ -268,8 +268,18 @@ jobs:
                 throw "Calypso installed hash mismatch for $($file.Name)"
               }
             }
-            $diagnostic.SelectedItem = 'TPROBE.PRG'
-            (Find-Control $page 'Run on both cards').PerformClick()
+            $compare = Find-Control $page 'Run on both cards'
+            $ready = [DateTime]::UtcNow.AddSeconds(5)
+            do {
+              [Windows.Forms.Application]::DoEvents()
+              if ($diagnostic.Enabled) { $diagnostic.SelectedItem = 'TPROBE.PRG' }
+              if ($compare.CanSelect -and $compare.Enabled) { break }
+              Start-Sleep -Milliseconds 50
+            } while ([DateTime]::UtcNow -lt $ready)
+            if (!$compare.CanSelect -or !$compare.Enabled) {
+              throw "The compare button is unavailable. Visible=$($compare.Visible), Enabled=$($compare.Enabled), Selected=$($diagnostic.SelectedItem)"
+            }
+            $compare.PerformClick()
             $guestResults = $page.Controls.Find('GopherGuestResults', $true)[0]
             $deadline = [DateTime]::UtcNow.AddSeconds(55)
             do {
@@ -279,6 +289,10 @@ jobs:
             } while ([DateTime]::UtcNow -lt $deadline)
             if ($guestResults.Text -notlike '*TEXELEC PASS 40 BYTES CHECKSUM 52824*' -or
                 $guestResults.Text -notlike '*CALYPSO PASS 40 BYTES CHECKSUM 52824*') {
+              Get-ChildItem -LiteralPath $output -Recurse -Filter '*.log' | ForEach-Object {
+                Write-Host $_.FullName
+                Get-Content -LiteralPath $_.FullName
+              }
               throw ("Guest fixture checks failed. " + $guestResults.Text + " " + $page.Controls.Find('GopherStatus', $true)[0].Text)
             }
             if (![object]::ReferenceEquals($server, $serverField.GetValue($form))) {

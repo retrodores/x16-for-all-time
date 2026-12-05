@@ -373,7 +373,7 @@ namespace CommanderX16
             AddRow(body, Flow(endpoint, copyEndpoint, atGetTiming));
             AddRow(body, Pair("Network card", card));
             AddRow(body, Pair("Emulator", emulatorPicker, upgrade));
-            AddRow(body, Pair("Diagnostic", program, Flow(runDiagnostic, both)));
+            AddRow(body, Pair("Diagnostic", program, runDiagnostic, both));
             AddRow(body, results);
             WrapText(results, body);
             AddRow(body, Pair("Output folder", paths));
