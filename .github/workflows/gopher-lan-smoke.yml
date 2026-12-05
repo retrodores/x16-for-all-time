@@ -354,6 +354,26 @@ jobs:
               }
             }
             $cardConfig = $kitType.GetMethod('CardConfig', 40)
+            $kit = $kitType.GetConstructor([type[]] @([string])).Invoke([object[]] @([string] $socketKit))
+            $exportFiles = $kitType.GetMethod('ReadExportFiles', 36).Invoke($kit, $null)
+            $exportFiles.Add('CARD.CFG', $cardConfig.Invoke($null, [object[]] @($true)))
+            $copyArgs[0] = [string] (Join-Path $env:RUNNER_TEMP 'sockets-sd-export')
+            $copyArgs[1] = $exportFiles.PSObject.BaseObject
+            $kitType.GetMethod('CopyTo', 40).Invoke($null, $copyArgs)
+            $configArgs[0] = $copyArgs[0]
+            $configArgs[1] = $lanEndpoint.PSObject.BaseObject
+            $kitType.GetMethod('WriteFixtureConfig', 40).Invoke($null, $configArgs)
+            if ((Get-Content (Join-Path $copyArgs[0] 'CARD.CFG') -Raw) -ne 'C' -or
+                (Get-Content (Join-Path $copyArgs[0] 'FIXTURE.CFG') -Raw).Trim() -ne "@$lanEndpoint") {
+              throw 'Portable SD configuration differs from the selected card or bound endpoint.'
+            }
+            foreach ($file in $socketManifest.sha256.PSObject.Properties) {
+              if ((Get-FileHash (Join-Path $copyArgs[0] $file.Name)).Hash -ne $file.Value) {
+                throw "Portable sockets export mismatch for $($file.Name)"
+              }
+            }
+            Write-Host 'Verified 28 installed kit hashes and portable SD export with the selected card and LAN endpoint.'
+            $portableFailure = $false
             foreach ($useBoth in @($false, $true)) {
               $bothFlags.Checked = $useBoth
               [Windows.Forms.Application]::DoEvents()
@@ -362,7 +382,7 @@ jobs:
               $deadline = [DateTime]::UtcNow.AddSeconds(55)
               do {
                 [Windows.Forms.Application]::DoEvents()
-                if ($compare.Enabled -and $guestResults.Text -like '*ACTIVE BACKEND TEXELEC*RECONNECT PASS*') { break }
+                if ($compare.Enabled -and $guestResults.Text) { break }
                 Start-Sleep -Milliseconds 100
               } while ([DateTime]::UtcNow -lt $deadline)
               if ($guestResults.Text -notlike '*ACTIVE BACKEND CALYPSO INIT STATUS 0*RECONNECT PASS*' -or
@@ -372,7 +392,8 @@ jobs:
                   Write-Host $_.FullName
                   Get-Content -LiteralPath $_.FullName
                 }
-                throw ("Portable sockets checks failed. " + $guestResults.Text + ' ' + $page.Controls.Find('GopherStatus', $true)[0].Text)
+                $portableFailure = $true
+                Write-Warning ("Portable sockets checks failed with both flags=$useBoth. " + $guestResults.Text)
               }
               $runs = @((Get-Content (Join-Path $state 'settings.json') -Raw | ConvertFrom-Json).History |
                 Where-Object Name -eq 'SPROBE' | Select-Object -Last 2)
@@ -382,12 +403,12 @@ jobs:
                 $argsText = $run.Command.Arguments
                 $directory = $run.Command.WorkingDirectory
                 $journal = Get-Content (Join-Path $directory 'GOPHER.LOG') -Raw
+                if ($journal -notlike '*FIXTURE bytes=4867 checksum=33302*') { $portableFailure = $true }
                 if ($run.NetworkAccess -ne 'Portable sockets' -or
                     ($argsText -match '(?:^| )-calypsocard(?= |$)') -ne ($useBoth -or $cal) -or
                     ($argsText -match '(?:^| )-serialcard(?= |$)') -ne ($useBoth -or !$cal) -or
                     (Get-Content (Join-Path $directory 'CARD.CFG') -Raw) -ne $letter -or
                     (Get-Content (Join-Path $directory 'FIXTURE.CFG') -Raw).Trim() -ne "@$boundEndpoint" -or
-                    $journal -notlike '*FIXTURE bytes=4867 checksum=33302*' -or
                     (Get-FileHash $run.Path).Hash -ne $socketManifest.sha256.'SPROBE.PRG' -or
                     (Get-FileHash (Join-Path $directory 'sockets.bin')).Hash -ne $socketManifest.sha256.'sockets.bin') {
                   throw "Portable settings, guest log or runtime hashes are wrong for $($run.NetworkCard)."
@@ -430,25 +451,9 @@ jobs:
                 $process.Dispose()
               }
             }
-            $kit = $kitType.GetConstructor([type[]] @([string])).Invoke([object[]] @([string] $socketKit))
-            $exportFiles = $kitType.GetMethod('ReadExportFiles', 36).Invoke($kit, $null)
-            $exportFiles.Add('CARD.CFG', $cardConfig.Invoke($null, [object[]] @($true)))
-            $copyArgs[0] = [string] (Join-Path $env:RUNNER_TEMP 'sockets-sd-export')
-            $copyArgs[1] = $exportFiles.PSObject.BaseObject
-            $kitType.GetMethod('CopyTo', 40).Invoke($null, $copyArgs)
-            $configArgs[0] = $copyArgs[0]
-            $configArgs[1] = $lanEndpoint.PSObject.BaseObject
-            $kitType.GetMethod('WriteFixtureConfig', 40).Invoke($null, $configArgs)
-            if ((Get-Content (Join-Path $copyArgs[0] 'CARD.CFG') -Raw) -ne 'C' -or
-                (Get-Content (Join-Path $copyArgs[0] 'FIXTURE.CFG') -Raw).Trim() -ne "@$lanEndpoint") {
-              throw 'Portable SD configuration differs from the selected card or bound endpoint.'
-            }
-            foreach ($file in $socketManifest.sha256.PSObject.Properties) {
-              if ((Get-FileHash (Join-Path $copyArgs[0] $file.Name)).Hash -ne $file.Value) {
-                throw "Portable sockets export mismatch for $($file.Name)"
-              }
-            }
-            Write-Host 'Verified installed hashes, dual-card guest checks, preserved run history, and LAN export.'
+            Write-Host 'Verified absent-card results and separate History run folders.'
+            if ($portableFailure) { throw 'At least one Windows portable probe failed its fixture checks. See the guest and listener logs above.' }
+            Write-Host 'Verified Windows portable guest checks for both emulator card configurations.'
             (Find-Control $page 'Stop').PerformClick()
             [Windows.Forms.Application]::DoEvents()
             $lan.Checked = $true
@@ -465,7 +470,7 @@ jobs:
             $form.Dispose()
             $store.Dispose()
           }
-      - if: ${{ !cancelled() && hashFiles('dist/X16ForAllTime-1.0.11-Portable-Gopher-Draft-Setup.exe') != '' }}
+      - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: X16ForAllTime-Portable-Gopher-Draft
