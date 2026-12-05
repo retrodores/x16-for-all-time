@@ -318,12 +318,22 @@ jobs:
             $access = $page.Controls.Find('GopherAccessMethod', $true)[0]
             $bothFlags = $page.Controls.Find('GopherEnableBothCards', $true)[0]
             $cardPicker = $page.Controls.Find('GopherNetworkCard', $true)[0]
-            $cardPicker.SelectedItem = 'Calypso'
+            $ready = [DateTime]::UtcNow.AddSeconds(5)
+            while (!$diagnostic.Enabled -and [DateTime]::UtcNow -lt $ready) {
+              [Windows.Forms.Application]::DoEvents()
+              Start-Sleep -Milliseconds 50
+            }
+            if (!$diagnostic.Enabled) { throw 'Native run did not release the program picker.' }
+            $cardPicker.SelectedIndex = 1
             if (!$diagnostic.Items.Contains('GOPHER.PRG') -or !$diagnostic.Items.Contains('CPROBE.PRG')) {
               throw 'The native Calypso browser and probe are not available.'
             }
-            $access.SelectedItem = 'Portable sockets'
-            $diagnostic.SelectedItem = 'SPROBE.PRG'
+            $access.SelectedIndex = 1
+            $diagnostic.SelectedIndex = $diagnostic.Items.IndexOf('SPROBE.PRG')
+            [Windows.Forms.Application]::DoEvents()
+            if ($diagnostic.Text -ne 'SPROBE.PRG' -or !$compare.CanSelect) {
+              throw "Portable probe isn't selectable. Program=$($diagnostic.Text), Access=$($access.Text), Compare=$($compare.Enabled)"
+            }
             $socketKit = Join-Path (Split-Path $installedKit) 'GopherSockets'
             $socketManifest = Get-Content (Join-Path $socketKit 'source.json') -Raw | ConvertFrom-Json
             foreach ($file in $socketManifest.sha256.PSObject.Properties) {
@@ -334,6 +344,8 @@ jobs:
             $cardConfig = $kitType.GetMethod('CardConfig', 40)
             foreach ($useBoth in @($false, $true)) {
               $bothFlags.Checked = $useBoth
+              [Windows.Forms.Application]::DoEvents()
+              if (!$compare.CanSelect) { throw 'Portable comparison button is unavailable.' }
               $compare.PerformClick()
               $deadline = [DateTime]::UtcNow.AddSeconds(55)
               do {
