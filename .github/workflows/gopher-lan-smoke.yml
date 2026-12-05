@@ -356,6 +356,10 @@ jobs:
               if ($guestResults.Text -notlike '*ACTIVE BACKEND CALYPSO INIT STATUS 0*RECONNECT PASS*' -or
                   $guestResults.Text -notlike '*ACTIVE BACKEND TEXELEC INIT STATUS 0*RECONNECT PASS*' -or
                   ![object]::ReferenceEquals($server, $serverField.GetValue($form))) {
+                Get-ChildItem -LiteralPath $output -Recurse -Filter '*.log' | ForEach-Object {
+                  Write-Host $_.FullName
+                  Get-Content -LiteralPath $_.FullName
+                }
                 throw ("Portable sockets checks failed. " + $guestResults.Text + ' ' + $page.Controls.Find('GopherStatus', $true)[0].Text)
               }
               $runs = @((Get-Content (Join-Path $state 'settings.json') -Raw | ConvertFrom-Json).History |
