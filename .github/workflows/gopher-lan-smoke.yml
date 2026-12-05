@@ -188,7 +188,14 @@ jobs:
                 $request = [Text.Encoding]::ASCII.GetBytes("/x16net-fixture`r`n")
                 $stream.Write($request, 0, $request.Length)
                 $bytes = [IO.MemoryStream]::new()
-                $stream.CopyTo($bytes)
+                $copy = $stream.CopyToAsync($bytes)
+                $receiveDeadline = [DateTime]::UtcNow.AddSeconds(10)
+                while (!$copy.IsCompleted -and [DateTime]::UtcNow -lt $receiveDeadline) {
+                  [Windows.Forms.Application]::DoEvents()
+                  Start-Sleep -Milliseconds 20
+                }
+                if (!$copy.IsCompleted) { throw "Timed out reading fixture from $endpoint." }
+                $copy.GetAwaiter().GetResult()
                 if ($bytes.Length -ne 40) { throw 'Fixture probe did not return 40 bytes.' }
               } finally { $client.Dispose() }
               (Find-Control $page ('Write FIXTURE.CFG' + [char]0x2026)).PerformClick()
