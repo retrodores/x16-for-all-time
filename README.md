@@ -40,9 +40,9 @@ Browse the Commander X16 SD Card Starter Kit as a folder tree. Search by program
 
 Use **Register existing** for an unpacked folder or executable, including renamed builds. **Install or update** installs official Windows releases side by side. **Edit emulator** updates the build name, executable path, and whether standard X16Emu options are supported. ROM and extra arguments are set in the build’s profile.
 
-For automatic setup, select **R49 Win64** and check **Install Serial/Network overlay**. X16 For All Time downloads and verifies the official 0.2.1 ZIP and applies it to a clean R49 install. To upgrade an existing managed overlay, select its existing install location and choose **Overwrite existing installation** to retain the emulator registration and saved profiles.
+For automatic setup, select **R49 Win64** and check **Install Serial/Network overlay with Calypso**. X16 For All Time downloads and verifies the official 0.3.0 ZIP and applies it to a clean R49 install. To upgrade an existing managed overlay, select its existing install location and choose **Overwrite existing installation** to retain the emulator registration and saved profiles.
 
-For manual setup, extract the full overlay ZIP over a copy of a clean R49 Win64 install. Retain the stock R49 `rom.bin` and all DLLs supplied in the overlay. Then use **Register existing** or **Edit emulator** to select the overlaid executable. X16 For All Time recognizes both 0.2.1 and known 0.2.0 installs. **Enable serial card** starts checked for a new overlay configuration and can be turned off per profile or program. Stock R49 leaves the control disabled. [Download the official 0.2.1 overlay](https://github.com/oodler577/x16-emulator/releases/download/serial-network-v0.2.1/x16emu-serial-network-windows-x86_64.zip)
+For manual setup, extract the full overlay ZIP over a copy of a clean R49 Win64 install. Retain the stock R49 `rom.bin` and all DLLs supplied in the overlay. Then use **Register existing** or **Edit emulator** to select the overlaid executable. X16 For All Time recognizes 0.3.0 and known 0.2.1 and 0.2.0 installs. **Enable serial card** starts checked for a new overlay configuration and can be turned off per profile or program. The 0.3.0 overlay also adds **Enable Calypso card**. You can enable either card or both in a launch profile. Stock R49 leaves both controls disabled. [Download the official 0.3.0 overlay](https://github.com/oodler577/x16-emulator/releases/download/serial-network-v0.3.0/x16emu-serial-network-windows-x86_64.zip)
 
 To try the bundled Gopher demo, use **Run once…** to open `x16net-gopher.prg` in the overlaid emulator's folder. Keep the supplied `x16net.bin` alongside it, choose the overlaid emulator, and enable the serial card.
 
@@ -57,7 +57,7 @@ The port specification describes the launcher, X16 Files JSON feed, ZIP handling
 
 ## Build on Windows
 
-Use a Visual Studio Developer PowerShell with the .NET Framework 4.8 targeting pack and Inno Setup 6. Run .\Build.ps1 to compile the application and create `dist\X16ForAllTime-1.0.10-Setup.exe`. Use -ISCC if Inno Setup is installed elsewhere. Windows PowerShell 5.1 handles emulator release discovery and installation.
+Use a Visual Studio Developer PowerShell with the .NET Framework 4.8 targeting pack and Inno Setup 6. Run .\Build.ps1 to compile the application and create `dist\X16ForAllTime-1.0.11-Setup.exe`. Use -ISCC if Inno Setup is installed elsewhere. Windows PowerShell 5.1 handles emulator release discovery and installation.
 
 ## Installing and removing emulators
 

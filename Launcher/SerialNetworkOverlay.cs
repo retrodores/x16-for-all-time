@@ -6,11 +6,12 @@ namespace CommanderX16
 {
     internal static class SerialNetworkOverlay
     {
-        public const string Version = "0.2.1";
+        public const string Version = "0.3.0";
+        private const string SerialOnlyVersion = "0.2.1";
         private const string PreviousVersion = "0.2.0";
         private const string R49RomHash = "b81654cc8c87ed96e3ffc7c8e7c312c9f3b7b870c7bb34de61e61eac931b819a";
 
-        public static bool IsKnownVersion(string version) => version == Version || version == PreviousVersion;
+        public static bool IsKnownVersion(string version) => version == Version || version == SerialOnlyVersion || version == PreviousVersion;
 
         public static bool Supports(Release release) => Environment.Is64BitOperatingSystem &&
             MainForm.Same(release?.Tag, "r49") && MainForm.Same(release?.Asset, "x16emu_win64-r49.zip");
@@ -25,8 +26,12 @@ namespace CommanderX16
                 string executableHash;
                 switch (exe.Length)
                 {
-                    case 1014736:
+                    case 1017649:
                         version = Version;
+                        executableHash = "f79d3c11d517cc25b669224d1594ace9cbcfd7d2c7b1efdb0b956dba2431071f";
+                        break;
+                    case 1014736:
+                        version = SerialOnlyVersion;
                         executableHash = "7146eeb2df7e58702984634a5b6d87ec6f08521823024e006a116d2e1fe6a84c";
                         break;
                     case 1094580:

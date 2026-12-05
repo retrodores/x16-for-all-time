@@ -293,6 +293,7 @@ namespace CommanderX16
         [DataMember] public string InstallRoot;
         [DataMember(EmitDefaultValue = false)] public string SerialOverlayVersion;
         public bool SupportsSerialCard => SerialNetworkOverlay.IsKnownVersion(SerialOverlayVersion);
+        public bool SupportsCalypsoCard => SerialOverlayVersion == SerialNetworkOverlay.Version;
         [DataMember] public bool UpstreamOptions;
         [DataMember] public string Extra;
         [DataMember] public string DefaultRom;
@@ -321,6 +322,7 @@ namespace CommanderX16
         [DataMember] public string Gif;
         [DataMember(Name = "SerialCard", EmitDefaultValue = false)] private bool legacySerialCard;
         [DataMember(EmitDefaultValue = false)] public bool? EnableSerialCard;
+        [DataMember(EmitDefaultValue = false)] public bool? EnableCalypsoCard;
         [DataMember(EmitDefaultValue = false)] public string SerialCardAddress;
         [DataMember] public string DetachedFrom;
         public override string ToString() => string.IsNullOrEmpty(DetachedFrom) ? Name : Name + " (from " + DetachedFrom + ")";
@@ -678,6 +680,12 @@ namespace CommanderX16
                 args.Add("-serialcard");
                 Add(args, suppliedAddress ?? profile.SerialCardAddress);
             }
+            if (emulator.SupportsCalypsoCard)
+            {
+                extra = RemoveCalypsoCardOption(extra, out var suppliedCalypso);
+                if (profile.EnableCalypsoCard ?? suppliedCalypso)
+                    args.Add("-calypsocard");
+            }
             string rom = profile.Rom;
             if (!HasExtraOption(extra, "-rom"))
             {
@@ -746,6 +754,21 @@ namespace CommanderX16
                     ? tokens[i + 1] : flag;
                 if (operand != flag) address = address ?? operand.Value.Trim('"');
                 extra = extra.Remove(flag.Index, operand.Index + operand.Length - flag.Index);
+            }
+            return extra.Trim();
+        }
+
+        internal static string RemoveCalypsoCardOption(string extra, out bool supplied)
+        {
+            extra = extra ?? "";
+            supplied = false;
+            var tokens = ArgumentTokens.Matches(extra);
+            for (int i = tokens.Count - 1; i >= 0; i--)
+            {
+                var flag = tokens[i];
+                if (!IsOption(flag, "-calypsocard")) continue;
+                extra = extra.Remove(flag.Index, flag.Length);
+                supplied = true;
             }
             return extra.Trim();
         }

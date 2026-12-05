@@ -16,7 +16,7 @@ namespace CommanderX16
         private readonly TextBox destination = new TextBox { ReadOnly = true, Dock = DockStyle.Fill };
         private readonly CheckBox serialOverlay = new CheckBox
         {
-            Text = "Install Serial/Network overlay (R49 Win64)", AutoSize = true, Enabled = false
+            Text = "Install Serial/Network overlay with Calypso (R49 Win64)", AutoSize = true, Enabled = false
         };
         private bool changingRelease;
         private readonly CheckBox overwrite = new CheckBox { Text = "Overwrite existing installation", AutoSize = true };

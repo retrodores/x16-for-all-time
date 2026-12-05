@@ -40,6 +40,10 @@ namespace CommanderX16
         {
             Text = "Enable serial card (-serialcard)", AutoSize = true
         };
+        private readonly CheckBox calypsoCard = new CheckBox
+        {
+            Text = "Enable Calypso card (-calypsocard)", AutoSize = true
+        };
         private readonly CheckBox autorun = new CheckBox { Text = "Run after loading", AutoSize = true };
         private readonly TableLayoutPanel hardware = Table(), hardwareOutput = Table(), advancedFields = Table();
         private readonly TextBox preview = new TextBox { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, WordWrap = false, ScrollBars = ScrollBars.Horizontal };
@@ -129,7 +133,7 @@ namespace CommanderX16
             columns.Controls.Add(hardwareOutput, 1, 0);
             AddRow(launchFields, columns);
             AddRow(launchFields, Pair("ROM", rom, Button("Browse…", PickRom)));
-            AddRow(launchFields, runOncePath == null ? (Control)Flow(autorun, serialCard) : serialCard);
+            AddRow(launchFields, runOncePath == null ? Flow(autorun, serialCard, calypsoCard) : Flow(serialCard, calypsoCard));
             AddRow(launchFields, Pair("Extra arguments", extra));
             AddRow(body, launchFields);
             AddRow(body, new Label { Text = program == null && runOncePath == null ? "Arguments preview" : "Command preview", AutoSize = true });
@@ -174,7 +178,7 @@ namespace CommanderX16
                 box.SelectedIndexChanged += (sender, args) => UpdatePreview();
             foreach (var box in new[] { gif, extra, rom, sd, fs, advancedClock, advancedRam })
                 box.TextChanged += (sender, args) => UpdatePreview();
-            foreach (var box in new[] { fullscreen, autorun, serialCard })
+            foreach (var box in new[] { fullscreen, autorun, serialCard, calypsoCard })
                 box.CheckedChanged += (sender, args) => UpdatePreview();
             advanced.CheckedChanged += (sender, args) =>
             {
@@ -242,9 +246,15 @@ namespace CommanderX16
                     arguments = Launch.RemoveSerialCardOption(arguments, out var suppliedAddress);
                     address = suppliedAddress ?? address;
                 }
+                var calypso = snapshot.EnableCalypsoCard;
+                if (emulator?.SupportsCalypsoCard == true)
+                {
+                    arguments = Launch.RemoveCalypsoCardOption(arguments, out var suppliedCalypso);
+                    calypso = calypso ?? suppliedCalypso;
+                }
                 return (snapshot.Cpu, snapshot.Mhz, snapshot.Ram, snapshot.Scale, runOncePath != null || snapshot.AutoRun, snapshot.Fullscreen,
                     snapshot.Gif?.Trim() ?? "", snapshot.Rom.Trim(), snapshot.SdCard?.Trim() ?? "",
-                    snapshot.FsRoot?.Trim() ?? "", arguments, serial, address);
+                    snapshot.FsRoot?.Trim() ?? "", arguments, serial, address, calypso);
             })
                 .OrderByDescending(group => group.Contains(defaultChoice))
                 .ThenBy(group => group.Key.Cpu == "-c02" ? 0 : group.Key.Cpu == "-c816" ? 1 : 2)
@@ -327,6 +337,13 @@ namespace CommanderX16
             {
                 extra.Text = Launch.RemoveSerialCardOption(source.Extra, out var address);
                 options.SerialCardAddress = address ?? source.SerialCardAddress;
+            }
+            calypsoCard.Enabled = Emulator?.SupportsCalypsoCard == true;
+            calypsoCard.Checked = false;
+            if (calypsoCard.Enabled)
+            {
+                extra.Text = Launch.RemoveCalypsoCardOption(extra.Text, out var suppliedCalypso);
+                calypsoCard.Checked = source.EnableCalypsoCard ?? suppliedCalypso;
             }
             rom.Text = source.Rom ?? "";
             sd.Text = source.SdCard ?? "";
@@ -425,6 +442,11 @@ namespace CommanderX16
                 options.EnableSerialCard = serialCard.Checked;
                 options.Extra = Launch.RemoveSerialCardOption(options.Extra, out var address);
                 options.SerialCardAddress = address ?? options.SerialCardAddress;
+            }
+            if (calypsoCard.Enabled)
+            {
+                options.Extra = Launch.RemoveCalypsoCardOption(options.Extra, out var suppliedCalypso);
+                options.EnableCalypsoCard = calypsoCard.Checked || suppliedCalypso;
             }
             options.Rom = rom.Text.Trim();
             options.SdCard = sd.Text.Trim();

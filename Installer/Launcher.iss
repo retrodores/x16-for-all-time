@@ -1,5 +1,5 @@
 #define AppName "X16 For All Time"
-#define AppVersion "1.0.10"
+#define AppVersion "1.0.11"
 #define BinDir "..\Launcher\bin\Release"
 
 [Setup]
