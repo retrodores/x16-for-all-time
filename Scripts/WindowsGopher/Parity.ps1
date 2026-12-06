@@ -64,6 +64,10 @@ function Check-SuitePair([int] $method, [string] $programName, [string] $targetL
     if ($method -eq 0 -and $programName -eq 'GCOMPARE' -and $result -notmatch '5/5 TexElec modem passes') {
         throw "Native TexElec modem regression. $result"
     }
+    if ($targetLabel -like 'Both installed*' -and
+        ($result -notmatch 'Guest TEXELEC SOCKETS' -or $result -notmatch 'Guest CALYPSO SOCKETS')) {
+        throw "The journals did not identify both requested socket backends. $result"
+    }
     if (![object]::ReferenceEquals($server, $serverField.GetValue($form))) { throw 'The listener changed during a pair.' }
 
     $newRuns = @(Read-ServerHistory | Select-Object -Skip $prior)

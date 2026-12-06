@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 
 namespace CommanderX16
 {
@@ -31,6 +32,7 @@ namespace CommanderX16
             int[] modem = !nativeTexElec || suite == GopherSuite.Timing ? Array.Empty<int>() :
                 suite == GopherSuite.Comparison ? Enumerable.Range(40, 5).ToArray() : TransferModemCases;
             var frames = new Dictionary<int, GopherPass>();
+            string transport = null;
             if (File.Exists(path))
             {
                 var bytes = File.ReadAllBytes(path);
@@ -38,12 +40,14 @@ namespace CommanderX16
                 {
                     if (!ValidFrame(bytes, offset)) { offset++; continue; }
                     int phase = bytes[offset + 6];
+                    if (phase == 11)
+                        transport = Encoding.ASCII.GetString(bytes, offset + 7, 23).TrimEnd('\0');
                     if (phase >= 1 && phase <= 6)
                         frames[bytes[offset + 5]] = new GopherPass(bytes, offset);
                     offset += 32;
                 }
             }
-            return new GopherJournal(shared, modem, frames);
+            return new GopherJournal(shared, modem, frames, transport);
         }
 
         private static bool ValidFrame(byte[] bytes, int offset)
@@ -63,14 +67,17 @@ namespace CommanderX16
             private readonly int[] shared;
             private readonly int[] modem;
             private readonly Dictionary<int, GopherPass> frames;
+            internal string Transport { get; }
+            internal bool Stopped => frames.Values.Any(pass => pass.Phase == 5 || pass.Phase == 6);
             internal bool Finished => shared.Concat(modem).All(id =>
                 frames.TryGetValue(id, out var pass) && (pass.Phase == 2 || pass.Phase == 4));
 
-            internal GopherJournal(int[] shared, int[] modem, Dictionary<int, GopherPass> frames)
+            internal GopherJournal(int[] shared, int[] modem, Dictionary<int, GopherPass> frames, string transport)
             {
                 this.shared = shared;
                 this.modem = modem;
                 this.frames = frames;
+                Transport = transport;
             }
 
             internal string Summary()

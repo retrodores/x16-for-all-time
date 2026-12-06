@@ -324,11 +324,12 @@ namespace CommanderX16
                     {
                         try { journal = GopherJournals.Read(journalPath, suite, kit == texElec); }
                         catch (IOException) { } // The journal is appended by the guest.
-                        if (journal?.Finished == true || ended.Task.IsCompleted) break;
+                        if (journal?.Finished == true || journal?.Stopped == true || ended.Task.IsCompleted) break;
                         await Task.Delay(1000);
                     }
                     if (IsDisposed) return null;
                     string summary = cardDescription + " · " + method + " · " + (journal?.Summary() ?? "No journal") +
+                        (journal?.Transport == null ? "" : " · Guest " + journal.Transport) +
                         (journal?.Finished == true ? "" : " · Incomplete. Resume from History.");
                     results.Text += (results.Text.Length == 0 ? "" : Environment.NewLine) + summary;
                     Log(summary + " · " + journalPath);
