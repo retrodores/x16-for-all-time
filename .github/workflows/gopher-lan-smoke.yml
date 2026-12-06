@@ -2,7 +2,7 @@ name: Verify Gopher LAN and diagnostic kit
 
 on:
   push:
-    branches: [fix-gopher-lan-interface, calypso-overlay-draft, calypso-portable-gopher-integration, gopher-run-target, three-x16net-gophers, windows-gopher-release, release-publish-1.0.11]
+    branches: [fix-gopher-lan-interface, calypso-overlay-draft, calypso-portable-gopher-integration, gopher-run-target, three-x16net-gophers, windows-gopher-release, release-publish-1.0.11, gopher-diagnostic-parity]
   workflow_dispatch:
 
 permissions:
@@ -11,7 +11,7 @@ permissions:
 jobs:
   windows:
     runs-on: windows-2022
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -25,6 +25,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           . .\Scripts\WindowsGopher\Browser.ps1
+          . .\Scripts\WindowsGopher\Parity.ps1
           .\Build.ps1
           $setup = Join-Path $PWD 'dist\X16ForAllTime-1.0.11-Setup.exe'
           $previous = Join-Path $env:RUNNER_TEMP 'previous-1.0.9.exe'
@@ -103,10 +104,9 @@ jobs:
             throw 'Expected strict fixture v1.'
           }
           $hashes = @($manifest.sha256.PSObject.Properties)
-          if ($hashes.Count -ne 13 -or $manifest.sha256.'x16net.bin' -ne $sameLibrary -or
-              $manifest.sha256.'GCOMPARE.PRG' -eq $oldProgram -or
-              $manifest.sha256.'GOPHER.PRG' -ne '6b1faa5e0fefc3363313811706879364f237fc1e1ded30727317c2b050816885') {
-            throw 'Expected 13 kit hashes and the refreshed browser and comparison PRGs with the same x16net.bin.'
+          if ($manifest.commit -ne 'e6e14baefa3b966bf919d1610cff0fd0a62176cf' -or
+              $manifest.sha256.'x16net.bin' -ne $sameLibrary -or $manifest.sha256.'GCOMPARE.PRG' -eq $oldProgram) {
+            throw 'The matched x16net parity kit was not installed.'
           }
           foreach ($entry in $hashes) {
             if ((Get-FileHash (Join-Path $installedKit $entry.Name)).Hash -ne $entry.Value) {
@@ -168,6 +168,7 @@ jobs:
               Get-Process x16emu -ErrorAction SilentlyContinue |
                 Where-Object { $_.Id -notin $preexistingEmulators } | Stop-Process
             }
+            $outputField = $formType.GetField('gopherOutput', 36)
             $form.Show()
             [Windows.Forms.Application]::DoEvents()
             $tabs = $formType.GetField('pages', 36).GetValue($form)
@@ -206,7 +207,7 @@ jobs:
                 if ($bytes.Length -ne 40) { throw 'Fixture probe did not return 40 bytes.' }
               } finally { $client.Dispose() }
               (Find-Control $page ('Write FIXTURE.CFG' + [char]0x2026)).PerformClick()
-              $folder = $page.Controls.Find('GopherOutputPath', $true)[0].Text
+              $folder = $outputField.GetValue($form)
               if ((Get-Content (Join-Path $folder 'FIXTURE.CFG') -Raw).Trim() -ne "@$endpoint") {
                 throw 'Config does not advertise the bound endpoint.'
               }
@@ -227,7 +228,7 @@ jobs:
             Check-Listener $address $true
             $server = $serverField.GetValue($form)
             $boundEndpoint = $server.GetType().GetProperty('Endpoint', 36).GetValue($server)
-            $output = $page.Controls.Find('GopherOutputPath', $true)[0].Text
+            $output = $outputField.GetValue($form)
             if ($oldRuns -contains $output) { throw 'The updated PRGs reused a previous kit folder.' }
             $diagnostic = $page.Controls.Find('GopherDiagnostic', $true)[0]
             $diagnostic.SelectedItem = 'GOPHER.PRG'
@@ -241,6 +242,7 @@ jobs:
             if ($targets.Items.Count -ne 2 -or $runButton.Text -ne 'Run with TexElec') {
               throw 'The native browser should offer single-card targets and one Run action.'
             }
+            $plannedBrowser = $page.Controls.Find('GopherOutputPath', $true)[0].Text
             $runButton.PerformClick()
             $latest = $null
             $deadline = [DateTime]::UtcNow.AddSeconds(15)
@@ -251,8 +253,8 @@ jobs:
               $latest = $history | Where-Object { $_.Mode -eq 'Servers' -and $_.Name -eq 'GOPHER' } | Select-Object -First 1
               if (!$latest) { Start-Sleep -Milliseconds 100 }
             } until ($latest -or [DateTime]::UtcNow -gt $deadline)
-            if (!$latest -or $latest.Path -ne (Join-Path $output 'GOPHER.PRG') -or
-                $latest.Command.WorkingDirectory -ne $output -or
+            if (!$latest -or $latest.Path -ne (Join-Path $plannedBrowser 'GOPHER.PRG') -or
+                $latest.Command.WorkingDirectory -ne $plannedBrowser -or
                 (Get-FileHash $latest.Path).Hash -ne $manifest.sha256.'GOPHER.PRG') {
               throw ('Run diagnostic did not launch the updated PRG. ' + $page.Controls.Find('GopherStatus', $true)[0].Text)
             }
@@ -365,7 +367,7 @@ jobs:
             Check-Listener '127.0.0.1' $true
             $server = $serverField.GetValue($form)
             $boundEndpoint = $server.GetType().GetProperty('Endpoint', 36).GetValue($server)
-            $output = $page.Controls.Find('GopherOutputPath', $true)[0].Text
+            $output = $outputField.GetValue($form)
             Close-TestEmulators
             function Check-Browser($method, $card) {
               Write-Host "Launching browser for $card, access method $method."
@@ -411,7 +413,7 @@ jobs:
             $access.SelectedIndex = 1
             $diagnostic.SelectedIndex = $diagnostic.Items.IndexOf('SPROBE.PRG')
             [Windows.Forms.Application]::DoEvents()
-            if ($diagnostic.Text -ne 'SPROBE.PRG' -or !$compare.CanSelect) {
+            if ($diagnostic.SelectedItem -ne 'SPROBE.PRG' -or !$compare.CanSelect) {
               throw "Portable probe isn't selectable. Program=$($diagnostic.Text), Access=$($access.Text), Compare=$($compare.Enabled)"
             }
             $diagnostic.SelectedItem = 'GOPHER.PRG'
@@ -449,7 +451,7 @@ jobs:
                 Where-Object { $_.Id -notin $previousProcesses } | Stop-Process
             }
             $diagnostic.SelectedItem = 'SPROBE.PRG'
-            if ($targets.Items.Count -ne 6) { throw 'Portable probe must offer six run targets.' }
+            if ($targets.Items.Count -ne 7) { throw 'Portable probe must offer seven run targets.' }
             $form.Size = [Drawing.Size]::new(900, 820)
             $form.PerformLayout()
             foreach ($item in $targets.Items) {
@@ -598,6 +600,26 @@ jobs:
             Write-Host $listenerTrace.Substring($traceOffset)
             Write-Host 'Verified absent-card results and separate History run folders.'
             if ($portableFailure) { throw 'At least one Windows portable probe failed its fixture checks. See the guest and listener logs above.' }
+            $journalsType = $assembly.GetType('CommanderX16.GopherJournals', $true)
+            $suiteType = $assembly.GetType('CommanderX16.GopherSuite', $true)
+            $nativeExportKit = $kitType.GetConstructor([type[]] @([string])).Invoke([object[]] @([string] $installedKit))
+            $pair = $kitType.GetMethod('ExportTexElecTimingPair', 40).Invoke($null,
+              [object[]] @([string]$env:RUNNER_TEMP, $lanEndpoint.PSObject.BaseObject, $nativeExportKit, $kit))
+            foreach ($route in @('NATIVE','SOCKETS')) {
+              $folder = Join-Path $pair $route
+              $expected = if ($route -eq 'NATIVE') { $manifest } else { $socketManifest }
+              if ((Get-FileHash (Join-Path $folder 'GTIMING.PRG')).Hash -ne $expected.sha256.'GTIMING.PRG' -or
+                  (Get-Content (Join-Path $folder 'FIXTURE.CFG') -Raw).Trim() -ne "@$lanEndpoint") {
+                throw "Physical timing export for $route is invalid."
+              }
+            }
+            if ((Get-Content (Join-Path $pair 'SOCKETS\CARD.CFG') -Raw) -ne 'T') { throw 'Physical sockets export did not select TexElec.' }
+            foreach ($suite in @(@('GDIAG', 9, '!'), @('GCOMPARE', 4, '@'), @('GTIMING', 12, '@'))) {
+              Check-SuitePair 0 $suite[0] 'Compare TexElec and Calypso' $suite[1] $suite[2]
+              Check-SuitePair 1 $suite[0] "Both installed $([char]0x00B7) test each in turn" $suite[1] $suite[2]
+            }
+            Check-SuitePair 0 'GCOMPARE' 'Compare native and sockets on this card' 4 '@'
+            Check-TimingResume
             Write-Host 'Verified Windows portable guest checks for both emulator card configurations.'
             (Find-Control $page 'Stop').PerformClick()
             [Windows.Forms.Application]::DoEvents()
