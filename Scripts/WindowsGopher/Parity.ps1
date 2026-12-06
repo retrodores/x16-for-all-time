@@ -19,7 +19,7 @@ function Get-TimingJournalState([string] $journal) {
         $result = $journalsType.GetMethod('Read', 40).Invoke($null, [object[]] @(
             [string]$journal, [Enum]::Parse($suiteType, 'Timing'), [bool]$false))
         return $result.GetType().GetMethod('Summary', 36).Invoke($result, $null)
-    } catch [Reflection.TargetInvocationException] {
+    } catch [System.Management.Automation.MethodInvocationException] {
         if ($_.Exception.InnerException -is [IO.IOException]) { return $null }
         throw
     }
@@ -111,6 +111,7 @@ function Check-TimingResume {
     $file = Join-Path $folder 'STIMING.LOG'
     Wait-Parity { (Get-TimingJournalState $file) -match '^[1-9]/12' } 35 'The timing test did not checkpoint before interruption.'
     Stop-Process -Id $guest.Id
+    if (!$guest.WaitForExit(5000)) { throw 'The interrupted timing emulator did not exit.' }
     Wait-Parity { $runButton.Enabled } 10 'The launcher did not release the interrupted timing run.'
     $before = [IO.File]::ReadAllBytes($file)
     (Find-Control $page 'Stop').PerformClick()
@@ -122,6 +123,8 @@ function Check-TimingResume {
     $guest = Find-EmulatorWindow $existing
     Send-TimingPrompts $guest $true
     Wait-Parity { (Get-TimingJournalState $file) -match '^12/12' } 120 'History replay did not finish the same timing journal.'
+    if (!$guest.HasExited) { Stop-Process -Id $guest.Id }
+    if (!$guest.WaitForExit(5000)) { throw 'The replayed timing emulator did not exit.' }
     $after = [IO.File]::ReadAllBytes($file)
     $restored = $serverField.GetValue($form)
     $address = $restored.GetType().GetProperty('Endpoint', 36).GetValue($restored)

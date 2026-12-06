@@ -35,7 +35,10 @@ namespace CommanderX16
             string transport = null;
             if (File.Exists(path))
             {
-                var bytes = File.ReadAllBytes(path);
+                byte[] bytes;
+                using (var stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                using (var reader = new BinaryReader(stream))
+                    bytes = reader.ReadBytes(checked((int)stream.Length));
                 for (int offset = 0; offset + 32 <= bytes.Length;)
                 {
                     if (!ValidFrame(bytes, offset)) { offset++; continue; }
