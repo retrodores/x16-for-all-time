@@ -477,7 +477,7 @@ jobs:
               }
             }
             $transcriptPath = $formType.GetField('gopherTranscript', 36).GetValue($form)
-            $beforeAbsent = (Select-String -LiteralPath $transcriptPath -Pattern 'selector /x16net-fixture|selector /timing-gap').Count
+            $beforeAbsent = (Select-String -LiteralPath $transcriptPath -Pattern 'selector /x16net-fixture|selector /timing-gap-close').Count
             foreach ($run in $runs) {
               $sourceDirectory = $run.Command.WorkingDirectory
               $absentDirectory = Join-Path $env:RUNNER_TEMP ("absent-" + $run.NetworkCard)
@@ -501,7 +501,7 @@ jobs:
                 if ($record -notlike '*ACTIVE BACKEND NONE INIT STATUS 4*') {
                   throw "Unexpected guest result with the $($run.NetworkCard) card absent. $record"
                 }
-                if ((Select-String -LiteralPath $transcriptPath -Pattern 'selector /x16net-fixture|selector /timing-gap').Count -ne $beforeAbsent) {
+                if ((Select-String -LiteralPath $transcriptPath -Pattern 'selector /x16net-fixture|selector /timing-gap-close').Count -ne $beforeAbsent) {
                   throw 'An absent-card run sent an unexpected fixture request.'
                 }
               } finally {
