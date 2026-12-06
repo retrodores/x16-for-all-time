@@ -14,8 +14,8 @@
     "GOPHER.PRG": "957809662ebdec71d2a19ed4f887b15efa7af3704285a1a2d6e384e5720290de",
     "LICENSE": "012dfee11dd277259d1bf656e105e2cf6781da24536f19eaea5deab39f4b3183",
     "NET.BIN": "d72b018201759aa1d772cffaff483883e5cf885f6b93aa6274b62dfc6268b1bb",
-    "README.md": "5c8fd28cd1d219a5efd2b0895f33b2c3fe4b9a50d8d88a8778ab9801b9076579",
-    "SPROBE.PRG": "0285804bbf9464541e7c437595db7c6c9c86f5bb95229fffe55bee2d506d09fc",
+    "README.md": "186b0e1af86102724afe9157ad4e82a729505c57f1abe1064a71be5d5da7c842",
+    "SPROBE.PRG": "32926380cd3990ac98a52b662a58ba0f7bb227620e10412459c94d4297769e4f",
     "fixture.json": "f5a35a81a44a74a3651366dac2169da231ad8280144417920206273cca7a3b90",
     "net-bin-source.tar.gz": "b600f7c068bfb6b6668ee9697b9e6b4cebd8004052f70a98d868b77be1b0bc07",
     "sockets.bin": "c2feac4bc62a139e022567698b29bd482e78eba9b677da601ea9e46b60c3dbc3",
@@ -30,11 +30,5 @@
     "build": "make portable-gopher",
     "compiler": "Prog8 14.0-BETA3"
   },
-  "browser_source_commit": "fe4e9e491bdec6149018edcfdc8d649bcc379f1c",
-  "probe": {
-    "repository": "retrodores/x16net",
-    "commit": "59af48d0113420095630708a716f8715d307b982",
-    "source": "examples/socket_probe.p8",
-    "build": "make portable-gopher"
-  }
+  "browser_source_commit": "fe4e9e491bdec6149018edcfdc8d649bcc379f1c"
 }
