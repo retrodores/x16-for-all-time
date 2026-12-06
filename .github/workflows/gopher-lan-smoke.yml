@@ -2,7 +2,7 @@ name: Verify Gopher LAN and diagnostic kit
 
 on:
   push:
-    branches: [fix-gopher-lan-interface, calypso-overlay-draft, calypso-portable-gopher-integration, gopher-run-target, three-x16net-gophers]
+    branches: [fix-gopher-lan-interface, calypso-overlay-draft, calypso-portable-gopher-integration, gopher-run-target, three-x16net-gophers, windows-gopher-release]
   workflow_dispatch:
 
 permissions:
@@ -163,6 +163,11 @@ jobs:
           Get-FileHash 'dist\X16ForAllTime-1.0.11-Run-Target-Draft-Setup.exe'
           $form = [Activator]::CreateInstance($formType, [object[]] @($store))
           try {
+            $preexistingEmulators = @(Get-Process x16emu -ErrorAction SilentlyContinue | ForEach-Object Id)
+            function Close-TestEmulators {
+              Get-Process x16emu -ErrorAction SilentlyContinue |
+                Where-Object { $_.Id -notin $preexistingEmulators } | Stop-Process
+            }
             $form.Show()
             [Windows.Forms.Application]::DoEvents()
             $tabs = $formType.GetField('pages', 36).GetValue($form)
@@ -429,6 +434,7 @@ jobs:
               }
             }
             Write-Host 'Verified installed kit hashes and portable SD export with the selected card and LAN endpoint.'
+            Close-TestEmulators
             $portableFailure = $false
             foreach ($useBoth in @($false, $true)) {
               $targetLabel = if ($useBoth) { "Both installed $([char]0x00B7) test each in turn" } else { 'Compare TexElec and Calypso' }
@@ -475,6 +481,7 @@ jobs:
               if ($runs.Count -ne 2 -or $runs[0].Command.WorkingDirectory -eq $runs[1].Command.WorkingDirectory) {
                 throw 'Portable probe runs do not have two independent History folders.'
               }
+              Close-TestEmulators
             }
             $transcriptPath = $formType.GetField('gopherTranscript', 36).GetValue($form)
             $beforeAbsent = (Select-String -LiteralPath $transcriptPath -Pattern 'selector /x16net-fixture|selector /timing-gap').Count
@@ -524,6 +531,7 @@ jobs:
             $lan.Checked = $false
             Check-Listener '127.0.0.1'
           } finally {
+            Close-TestEmulators
             $form.Close()
             $form.Dispose()
             $store.Dispose()

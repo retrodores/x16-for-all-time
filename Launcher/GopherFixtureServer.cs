@@ -9,7 +9,6 @@ using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
 using System.Text;
 using System.Threading;
-using System.Threading.Tasks;
 
 namespace CommanderX16
 {
@@ -36,19 +35,24 @@ namespace CommanderX16
             listener = new TcpListener(address, port);
             listener.Start(8);
             var cancellation = stop.Token;
-            _ = Task.Run(() => Serve(cancellation));
+            // Keep fixture timing independent of pool workers used by Windows emulator output.
+            new Thread(() => Serve(cancellation))
+            {
+                IsBackground = true,
+                Name = "Gopher fixture listener"
+            }.Start();
         }
 
-        private async Task Serve(CancellationToken cancellation)
+        private void Serve(CancellationToken cancellation)
         {
             try
             {
                 while (!cancellation.IsCancellationRequested)
                 {
-                    using (var client = await listener.AcceptTcpClientAsync().ConfigureAwait(false))
+                    using (var client = listener.AcceptTcpClient())
                     using (cancellation.Register(client.Close))
                     {
-                        try { await Reply(client, cancellation).ConfigureAwait(false); }
+                        try { Reply(client, cancellation); }
                         catch (Exception error) when (error is IOException || error is ObjectDisposedException ||
                             error is SocketException || error is InvalidDataException || error is OperationCanceledException)
                         {
@@ -63,7 +67,7 @@ namespace CommanderX16
             }
         }
 
-        private async Task Reply(TcpClient client, CancellationToken cancellation)
+        private void Reply(TcpClient client, CancellationToken cancellation)
         {
             client.ReceiveTimeout = 5000;
             client.SendTimeout = 5000;
@@ -99,23 +103,26 @@ namespace CommanderX16
                 .Replace("{port}", local.Port.ToString(CultureInfo.InvariantCulture)));
             if (route.FirstBytes < 0 || route.FirstBytes > response.Length)
                 throw new InvalidDataException("Invalid response split.");
-            bool trace = atGetTiming && (selector == "/menu" || selector == "/next" ||
+            var acceptedAt = DateTimeOffset.UtcNow;
+            bool traceAtGet = atGetTiming && (selector == "/menu" || selector == "/next" ||
                 selector == "/gap" || selector == "/after-gap");
-            int initial = trace && selector == "/gap" ? 0 : route.InitialDelay;
-            int hold = trace && selector == "/next" ? 750 : route.CloseDelay;
-            var clock = trace ? Stopwatch.StartNew() : null;
+            int initial = traceAtGet && selector == "/gap" ? 0 : route.InitialDelay;
+            int hold = traceAtGet && selector == "/next" ? 750 : route.CloseDelay;
+            var clock = traceAtGet || route.Gap > 0 ? Stopwatch.StartNew() : null;
             int written = 0;
             bool peerEnd = false;
             void Trace(string message)
             {
-                if (trace) log(prefix + " +" + clock.ElapsedMilliseconds + " ms " + message);
+                if (clock != null)
+                    log(prefix + " [" + acceptedAt.ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture) +
+                        "Z +" + clock.ElapsedMilliseconds + " ms] " + message);
             }
-            async Task Wait(int duration)
+            void Wait(int duration)
             {
                 if (duration <= 0) return;
-                if (!trace || peerEnd)
+                if (clock == null || peerEnd)
                 {
-                    await Task.Delay(duration, cancellation).ConfigureAwait(false);
+                    if (cancellation.WaitHandle.WaitOne(duration)) cancellation.ThrowIfCancellationRequested();
                     return;
                 }
                 long until = clock.ElapsedMilliseconds + duration;
@@ -123,7 +130,8 @@ namespace CommanderX16
                 {
                     long remaining = until - clock.ElapsedMilliseconds;
                     if (remaining <= 0) break;
-                    await Task.Delay((int)Math.Min(25, remaining), cancellation).ConfigureAwait(false);
+                    if (cancellation.WaitHandle.WaitOne((int)Math.Min(25, remaining)))
+                        cancellation.ThrowIfCancellationRequested();
                     if (!peerEnd && client.Client.Poll(0, SelectMode.SelectRead) && client.Client.Available == 0)
                     {
                         peerEnd = true;
@@ -143,15 +151,15 @@ namespace CommanderX16
                 ", gap " + route.Gap + " ms, close delay " + hold + " ms");
             try
             {
-                await Wait(initial).ConfigureAwait(false);
+                Wait(initial);
                 if (route.FirstBytes > 0)
                 {
                     Write(0, route.FirstBytes);
-                    await Wait(route.Gap).ConfigureAwait(false);
+                    Wait(route.Gap);
                 }
                 Write(route.FirstBytes, response.Length - route.FirstBytes);
                 log(prefix + " → " + response.Length + " bytes written");
-                await Wait(hold).ConfigureAwait(false);
+                Wait(hold);
                 Trace("server closing");
             }
             catch (Exception error) when (error is SocketException || error is IOException)
@@ -164,8 +172,9 @@ namespace CommanderX16
 
         public void Dispose()
         {
-            stop.Cancel();
-            listener.Stop();
+            try { stop.Cancel(); }
+            catch (ObjectDisposedException) { }
+            finally { listener.Stop(); }
         }
 
         [DataContract]
