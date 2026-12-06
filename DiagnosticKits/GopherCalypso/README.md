@@ -22,6 +22,7 @@ The launcher guest probe is built from Scripts/GopherProbe/probe.asm with
 ## Native browser
 
 Run GOPHER.PRG beside NET.BIN. Enter the fixture hostname or IPv4 address,
-its TCP port, and /lab. The original browser is Andrew Gillham’s. The
-bundled build includes the endpoint and Prog8 compatibility changes in
-gillham-endpoint.patch. See GILLHAM-LICENSE for the full BSD-2-Clause notice.
+its TCP port, and /lab. This is the x16net Gopher browser using Andrew
+Gillham’s libnet.p8 bindings and stock Calypso NET.BIN. Use D to view and
+save a report in GOPHER.LOG. The upstream Prog8 bindings and license are
+included for reference and rebuilding.

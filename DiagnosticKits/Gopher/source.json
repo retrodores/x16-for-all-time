@@ -1,12 +1,12 @@
 {
   "repository": "retrodores/x16net",
-  "commit": "48051633a890257c9095346971e824c88ba7e326",
+  "commit": "fe4e9e491bdec6149018edcfdc8d649bcc379f1c",
   "fixture_version": 1,
   "sha256": {
-    "GCOMPARE.PRG": "3bf662a304ad63d8e01e2f4dd03afba32e8dd46cc4ccec5948267dc6a7a3c1c2",
-    "GDIAG.PRG": "686a5b0444016657198e547849458ee0195cfae9cc9f2eab24b6a43eba2e846a",
-    "GOPHER.PRG": "4d9d4884cec692f9e9c3a421819e9f3944053a3f6361528acab8d1add143c5e3",
-    "GTIMING.PRG": "88ce104d654738f923e9b7737250a7ae90abedbc773a79004244dca8c553ac37",
+    "GCOMPARE.PRG": "7cc5c32b6165b3413d138e78cf4cf1470c731ebf39f38c6dbe0198f099a870ab",
+    "GDIAG.PRG": "56f1ff932f861d1b2b342bc9343a12343b74202ffbce8e7e7befbd66d09f76bb",
+    "GOPHER.PRG": "6b1faa5e0fefc3363313811706879364f237fc1e1ded30727317c2b050816885",
+    "GTIMING.PRG": "9db7e154bd2210abcf44b04a3fe86c72c6df54fa445c95ea1fd0fe6bc9254399",
     "LICENSE": "012dfee11dd277259d1bf656e105e2cf6781da24536f19eaea5deab39f4b3183",
     "START-HERE.md": "1c53d775d3fb65dfaf8a9d626c5aeffea5ccffb44963d7a5237a6015f3bcf1c2",
     "fixture.json": "f5a35a81a44a74a3651366dac2169da231ad8280144417920206273cca7a3b90",
@@ -14,10 +14,16 @@
     "gopher_diag_fixture.pl": "af27f27f60d4751f8645d675a2262c1263fa0d47357f9562ccbe8444d7196bd5",
     "gopher_diag_fixture.py": "0d55f38e400d6d21c6e917cfdb89e5a2d03a9eeea0dc44407ba8989d8fc956fc",
     "x16net.bin": "d22b795b5f810107745c62777f9a1bee8d5ba8c73a8599d5961fba1e152c5263",
-    "TPROBE.PRG": "c9349263e8c400c52399f6e85f3aeb6854813e5ee594fc31eb77c7def53279c9"
+    "TPROBE.PRG": "c9349263e8c400c52399f6e85f3aeb6854813e5ee594fc31eb77c7def53279c9",
+    "x16net.p8": "98c77567b96bfdbe5f4ff461b28021d226d72ae893b9e05aa55d3262d9210448"
   },
-  "source_patch": "Scripts/SourcePatches/x16net-gopher-diagnostics.patch",
-  "browser_source_commit": "31bfb352bf312f885224b960779cc201fc416f1e",
-  "browser_source_patch": "Scripts/SourcePatches/x16net-gopher-browser-ux.patch",
-  "fixture_probe_source": "Scripts/GopherProbe/probe.asm"
+  "browser_source_commit": "fe4e9e491bdec6149018edcfdc8d649bcc379f1c",
+  "fixture_probe_source": "Scripts/GopherProbe/probe.asm",
+  "browser": {
+    "repository": "retrodores/x16net",
+    "commit": "fe4e9e491bdec6149018edcfdc8d649bcc379f1c",
+    "entry_point": "examples/gopher.p8",
+    "build": "make examples",
+    "compiler": "Prog8 14.0-BETA3"
+  }
 }

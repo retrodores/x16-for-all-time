@@ -6,7 +6,7 @@
   "fixture_probe": "CPROBE.PRG",
   "programs": {
     "CPROBE.PRG": "Gopher fixture check over Calypso raw TCP. Verify 40 bytes and checksum 52,824.",
-    "GOPHER.PRG": "Andrew Gillham’s Calypso Gopher browser with host, port, and selector entry."
+    "GOPHER.PRG": "Browse Gopher using Gillham’s bindings and the stock Calypso NET.BIN directly."
   },
   "companions": [
     "NET.BIN"
@@ -15,6 +15,8 @@
     "README.md",
     "net-bin-source.tar.gz",
     "GILLHAM-LICENSE",
-    "gillham-endpoint.patch"
+    "libnet.p8",
+    "lib.p8",
+    "THIRD-PARTY.md"
   ]
 }

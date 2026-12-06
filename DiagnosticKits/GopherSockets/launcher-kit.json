@@ -6,7 +6,7 @@
   "fixture_probe": "SPROBE.PRG",
   "programs": {
     "SPROBE.PRG": "Verify fixture bytes, checksums, and reconnect over the selected sockets backend.",
-    "GOPHER.PRG": "Browse Gopher through the selected sockets backend."
+    "GOPHER.PRG": "Browse Gopher through sockets.bin on TexElec or Calypso."
   },
   "companions": [
     "sockets.bin",
@@ -17,6 +17,8 @@
     "README.md",
     "LICENSE",
     "fixture.json",
-    "net-bin-source.tar.gz"
+    "net-bin-source.tar.gz",
+    "x16net.p8",
+    "sockets.p8"
   ]
 }
