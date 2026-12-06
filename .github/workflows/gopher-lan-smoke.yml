@@ -2,7 +2,7 @@ name: Verify Gopher LAN and diagnostic kit
 
 on:
   push:
-    branches: [fix-gopher-lan-interface, calypso-overlay-draft, calypso-portable-gopher-integration]
+    branches: [fix-gopher-lan-interface, calypso-overlay-draft, calypso-portable-gopher-integration, gopher-run-target]
   workflow_dispatch:
 
 permissions:
@@ -159,8 +159,8 @@ jobs:
             throw 'An existing custom Calypso flag was lost or duplicated.'
           }
           Write-Host 'Verified overlay 0.3.0, all four card selections, and existing Calypso arguments.'
-          Copy-Item $setup 'dist\X16ForAllTime-1.0.11-Portable-Gopher-Draft-Setup.exe'
-          Get-FileHash 'dist\X16ForAllTime-1.0.11-Portable-Gopher-Draft-Setup.exe'
+          Copy-Item $setup 'dist\X16ForAllTime-1.0.11-Run-Target-Draft-Setup.exe'
+          Get-FileHash 'dist\X16ForAllTime-1.0.11-Run-Target-Draft-Setup.exe'
           $form = [Activator]::CreateInstance($formType, [object[]] @($store))
           try {
             $form.Show()
@@ -226,7 +226,17 @@ jobs:
             if ($oldRuns -contains $output) { throw 'The updated PRGs reused a previous kit folder.' }
             $diagnostic = $page.Controls.Find('GopherDiagnostic', $true)[0]
             $diagnostic.SelectedItem = 'GOPHER.PRG'
-            (Find-Control $page 'Run diagnostic').PerformClick()
+            $runButton = $page.Controls.Find('GopherRun', $true)[0]
+            $targets = $page.Controls.Find('GopherRunTarget', $true)[0]
+            function Select-RunTarget([string] $label) {
+              $item = $targets.Items | Where-Object { [string]$_ -eq $label } | Select-Object -First 1
+              if (!$item) { throw "Missing run target $label for $($diagnostic.Text)." }
+              $targets.SelectedItem = $item
+            }
+            if ($targets.Items.Count -ne 2 -or $runButton.Text -ne 'Run with TexElec') {
+              throw 'The native browser should offer single-card targets and one Run action.'
+            }
+            $runButton.PerformClick()
             $latest = $null
             $deadline = [DateTime]::UtcNow.AddSeconds(15)
             do {
@@ -278,12 +288,15 @@ jobs:
                 throw "Calypso installed hash mismatch for $($file.Name)"
               }
             }
-            $compare = Find-Control $page 'Run on both cards'
+            $compare = $runButton
             $ready = [DateTime]::UtcNow.AddSeconds(5)
             do {
               [Windows.Forms.Application]::DoEvents()
-              if ($diagnostic.Enabled) { $diagnostic.SelectedItem = 'TPROBE.PRG' }
-              if ($compare.CanSelect -and $compare.Enabled) { break }
+              if ($diagnostic.Enabled) {
+                $diagnostic.SelectedItem = 'TPROBE.PRG'
+                Select-RunTarget 'Compare TexElec and Calypso'
+                if ($compare.CanSelect -and $compare.Enabled -and $compare.Text -eq 'Compare cards (2 runs)') { break }
+              }
               Start-Sleep -Milliseconds 50
             } while ([DateTime]::UtcNow -lt $ready)
             if (!$compare.CanSelect -or !$compare.Enabled) {
@@ -319,15 +332,13 @@ jobs:
               }
             }
             $access = $page.Controls.Find('GopherAccessMethod', $true)[0]
-            $bothFlags = $page.Controls.Find('GopherEnableBothCards', $true)[0]
-            $cardPicker = $page.Controls.Find('GopherNetworkCard', $true)[0]
             $ready = [DateTime]::UtcNow.AddSeconds(5)
             while (!$diagnostic.Enabled -and [DateTime]::UtcNow -lt $ready) {
               [Windows.Forms.Application]::DoEvents()
               Start-Sleep -Milliseconds 50
             }
             if (!$diagnostic.Enabled) { throw 'Native run did not release the program picker.' }
-            $cardPicker.SelectedIndex = 1
+            Select-RunTarget 'Calypso'
             if (!$diagnostic.Items.Contains('GOPHER.PRG') -or !$diagnostic.Items.Contains('CPROBE.PRG')) {
               throw 'The native Calypso browser and probe are not available.'
             }
@@ -346,6 +357,51 @@ jobs:
             if ($diagnostic.Text -ne 'SPROBE.PRG' -or !$compare.CanSelect) {
               throw "Portable probe isn't selectable. Program=$($diagnostic.Text), Access=$($access.Text), Compare=$($compare.Enabled)"
             }
+            $diagnostic.SelectedItem = 'GOPHER.PRG'
+            if ($targets.Items.Count -ne 4) { throw 'Portable browser must offer just the four single-run targets.' }
+            $portableBrowserRuns = @(
+              @{ Label = 'TexElec'; Card = 'TexElec Serial'; Serial = $true; Calypso = $false; Config = 'T' },
+              @{ Label = 'Calypso'; Card = 'Calypso'; Serial = $false; Calypso = $true; Config = 'C' },
+              @{ Label = "Both installed $([char]0x00B7) use TexElec"; Card = 'TexElec Serial'; Serial = $true; Calypso = $true; Config = 'T' },
+              @{ Label = "Both installed $([char]0x00B7) use Calypso"; Card = 'Calypso'; Serial = $true; Calypso = $true; Config = 'C' }
+            )
+            function BrowserRuns {
+              $snapshot = Get-Content (Join-Path $state 'settings.json') -Raw -ErrorAction SilentlyContinue
+              if ($snapshot) { ($snapshot | ConvertFrom-Json).History | Where-Object { $_.Name -eq 'GOPHER' -and $_.NetworkAccess -eq 'Portable sockets' } }
+            }
+            foreach ($test in $portableBrowserRuns) {
+              Select-RunTarget $test.Label
+              $prior = @(BrowserRuns).Count
+              $previousProcesses = @(Get-Process x16emu -ErrorAction SilentlyContinue | ForEach-Object Id)
+              $runButton.PerformClick()
+              $deadline = [DateTime]::UtcNow.AddSeconds(12)
+              do {
+                [Windows.Forms.Application]::DoEvents()
+                $runs = @(BrowserRuns)
+                if ($runButton.Enabled -and $runs.Count -gt $prior) { break }
+                Start-Sleep -Milliseconds 100
+              } while ([DateTime]::UtcNow -lt $deadline)
+              $entry = $runs | Select-Object -Last 1
+              if ($runs.Count -ne ($prior + 1) -or $entry.NetworkCard -ne $test.Card -or
+                  ($entry.Command.Arguments -match '(?:^| )-serialcard(?= |$)') -ne $test.Serial -or
+                  ($entry.Command.Arguments -match '(?:^| )-calypsocard(?= |$)') -ne $test.Calypso -or
+                  (Get-Content (Join-Path $entry.Command.WorkingDirectory 'CARD.CFG') -Raw) -ne $test.Config) {
+                throw "Wrong launch count, flags or CARD.CFG for $($test.Label)."
+              }
+              Get-Process x16emu -ErrorAction SilentlyContinue |
+                Where-Object { $_.Id -notin $previousProcesses } | Stop-Process
+            }
+            $diagnostic.SelectedItem = 'SPROBE.PRG'
+            if ($targets.Items.Count -ne 6) { throw 'Portable probe must offer six run targets.' }
+            $form.Size = [Drawing.Size]::new(900, 820)
+            $form.PerformLayout()
+            foreach ($item in $targets.Items) {
+              $labelWidth = [Windows.Forms.TextRenderer]::MeasureText([string]$item, $targets.Font).Width
+              if ($labelWidth -gt ($targets.ClientSize.Width - [Windows.Forms.SystemInformation]::VerticalScrollBarWidth)) {
+                throw "Run target label clips at 900x820. $item"
+              }
+            }
+            Write-Host 'Verified single-run targets, flag combinations, CARD.CFG and label width at 900x820.'
             $socketKit = Join-Path (Split-Path $installedKit) 'GopherSockets'
             $socketManifest = Get-Content (Join-Path $socketKit 'source.json') -Raw | ConvertFrom-Json
             foreach ($file in $socketManifest.sha256.PSObject.Properties) {
@@ -375,7 +431,9 @@ jobs:
             Write-Host 'Verified 28 installed kit hashes and portable SD export with the selected card and LAN endpoint.'
             $portableFailure = $false
             foreach ($useBoth in @($false, $true)) {
-              $bothFlags.Checked = $useBoth
+              $targetLabel = if ($useBoth) { "Both installed $([char]0x00B7) test each in turn" } else { 'Compare TexElec and Calypso' }
+              Select-RunTarget $targetLabel
+              if ($runButton.Text -ne 'Compare cards (2 runs)') { throw "Unexpected action for $targetLabel." }
               [Windows.Forms.Application]::DoEvents()
               if (!$compare.CanSelect) { throw 'Portable comparison button is unavailable.' }
               $compare.PerformClick()
@@ -473,6 +531,6 @@ jobs:
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: X16ForAllTime-Portable-Gopher-Draft
-          path: dist/X16ForAllTime-1.0.11-Portable-Gopher-Draft-Setup.exe
+          name: X16ForAllTime-Run-Target-Draft
+          path: dist/X16ForAllTime-1.0.11-Run-Target-Draft-Setup.exe
           if-no-files-found: error

@@ -193,7 +193,26 @@ namespace CommanderX16
             var sdImage = Launch.OptionValue(command.Arguments, "-sdcard");
             historyDetails.Text = CommandPreview(command);
             if (entry.NetworkAccess != null)
-                historyDetails.AppendText(Environment.NewLine + entry.NetworkAccess + " · " + entry.NetworkCard);
+            {
+                bool bothInstalled = Regex.IsMatch(command.Arguments, @"(?:^| )-serialcard(?= |$)") &&
+                    Regex.IsMatch(command.Arguments, @"(?:^| )-calypsocard(?= |$)");
+                historyDetails.AppendText(Environment.NewLine + entry.NetworkAccess + " · Requested " + entry.NetworkCard +
+                    (bothInstalled ? " · Both cards installed" : " · One card installed"));
+                if (entry.NetworkAccess == "Portable sockets" && !string.IsNullOrEmpty(command.WorkingDirectory))
+                {
+                    try
+                    {
+                        var journal = Path.Combine(command.WorkingDirectory, "GOPHER.LOG");
+                        if (File.Exists(journal))
+                        {
+                            string backend = File.ReadLines(journal).FirstOrDefault(line => line.StartsWith("ACTIVE BACKEND ", StringComparison.Ordinal));
+                            if (backend != null) historyDetails.AppendText(Environment.NewLine + "Guest · " + backend);
+                        }
+                    }
+                    catch (IOException) { }
+                    catch (UnauthorizedAccessException) { }
+                }
+            }
             if (!string.IsNullOrWhiteSpace(sdImage))
                 historyDetails.AppendText(Environment.NewLine + "SD card image: " + sdImage);
         }
