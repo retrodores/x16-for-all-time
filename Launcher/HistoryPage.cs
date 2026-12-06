@@ -17,6 +17,9 @@ namespace CommanderX16
         [DataMember] public string Mode;
         [DataMember(EmitDefaultValue = false)] public string NetworkCard;
         [DataMember(EmitDefaultValue = false)] public string NetworkAccess;
+        [DataMember(EmitDefaultValue = false)] public string GopherAddress;
+        [DataMember(EmitDefaultValue = false)] public int GopherPort;
+        [DataMember(EmitDefaultValue = false)] public string GopherTranscript;
         [DataMember] public string Path;
         [DataMember] public Request Command;
         [DataMember] public Emulator Emulator;
@@ -109,6 +112,9 @@ namespace CommanderX16
                 async (sender, args) => await RunAnotherFromHistory(SelectedHistory));
             var openRun = menu.Items.Add("Open run folder", null, (sender, args) =>
                 Attempt(() => OpenRunDirectory(SelectedHistory.EffectiveCommand.WorkingDirectory)));
+            var openTranscript = menu.Items.Add("Open server transcript", null, (sender, args) =>
+                Attempt(() => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(SelectedHistory.GopherTranscript)
+                { UseShellExecute = true })));
             var openHost = menu.Items.Add("Open host filesystem folder", null, (sender, args) =>
                 Attempt(() => OpenRunDirectory(HistoryHostFolder(SelectedHistory.EffectiveCommand))));
             var copyCommand = menu.Items.Add("Copy launch command", null, (sender, args) =>
@@ -121,6 +127,7 @@ namespace CommanderX16
                 runAnother.Enabled = !launching && Directory.Exists(entry?.EffectiveCommand?.WorkingDirectory);
                 openRun.Enabled = Directory.Exists(entry?.EffectiveCommand?.WorkingDirectory);
                 copyCommand.Enabled = !string.IsNullOrWhiteSpace(entry?.EffectiveCommand?.Exe);
+                openTranscript.Visible = File.Exists(entry?.GopherTranscript);
                 openHost.Visible = HistoryHostFolder(entry?.EffectiveCommand) != null;
             };
             historyList.MouseDown += (sender, args) =>
@@ -336,6 +343,7 @@ namespace CommanderX16
 
                 var gifDirectory = replay.LocalArchive == null ? null : Path.GetDirectoryName(replay.LocalArchive);
                 var request = Launch.Prepare(replay.Emulator, replay.Options, replay.Path, true, replay.KitRoot, gifDirectory);
+                restoreGopherListener?.Invoke(entry);
                 historyStatus.Text = "Starting emulator…";
                 extraction = null; // The emulator can write here as soon as it starts.
                 await StartPreparedProgram(request, message => historyStatus.Text = message);

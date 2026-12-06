@@ -60,7 +60,9 @@ namespace CommanderX16
             CancelButton = close;
             MainForm.AddRow(body, MainForm.Flow(
                 MainForm.Button("Open bundled files", () => Try(() => OpenFolder(CurrentKit().DirectoryPath))),
-                MainForm.Button("Copy kit to SD card or folder…", () => Try(() => CopyKit(CurrentKit(), hardwareEndpoint, cardPicker.SelectedIndex == 1))),
+                MainForm.Button("Copy kit to SD card or folder…", () => Try(() => CopyKit(CurrentKit(), hardwareEndpoint,
+                    cardPicker.SelectedIndex == 1, (string)programPicker.SelectedItem == "GDIAG.PRG"))),
+                MainForm.Button("Export both TexElec timing routes…", () => Try(() => ExportTimingPair(kits, hardwareEndpoint))),
                 close));
 
             programPicker.SelectedIndexChanged += (sender, args) =>
@@ -95,7 +97,7 @@ namespace CommanderX16
         private static void OpenFolder(string path) =>
             Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
 
-        private void CopyKit(BundledKit kit, IPEndPoint hardwareEndpoint, bool useCalypso)
+        private void CopyKit(BundledKit kit, IPEndPoint hardwareEndpoint, bool useCalypso, bool transferDiagnostics)
         {
             using (var picker = new FolderBrowserDialog { Description = "Choose an SD card or a folder for the kit" })
             {
@@ -122,10 +124,26 @@ namespace CommanderX16
 
                 BundledKit.CopyTo(destination, files);
                 if (hardwareEndpoint != null && (kit.NetworkCard != null || kit.PortableSockets) &&
-                    LauncherDialogs.Confirm(this, "Write @" + hardwareEndpoint + " to FIXTURE.CFG in " +
+                    LauncherDialogs.Confirm(this, "Write " + (transferDiagnostics ? "!" : "@") + hardwareEndpoint + " to FIXTURE.CFG in " +
                         destination + "? This replaces any existing FIXTURE.CFG there.", "Configure the physical X16"))
-                    BundledKit.WriteFixtureConfig(destination, hardwareEndpoint);
+                    BundledKit.WriteDiagnosticConfig(destination, hardwareEndpoint,
+                        transferDiagnostics ? GopherSuite.Transfer : GopherSuite.Comparison);
                 if (LauncherDialogs.Confirm(this, "Kit ready in " + destination + ". Open destination?", "Copy complete"))
+                    OpenFolder(destination);
+            }
+        }
+
+        private void ExportTimingPair(BundledKit[] kits, IPEndPoint endpoint)
+        {
+            if (endpoint == null)
+                throw new InvalidOperationException("Start the Gopher listener on a LAN address before exporting the physical comparison.");
+            using (var picker = new FolderBrowserDialog { Description = "Choose an SD card or a folder for the TexElec timing kits" })
+            {
+                if (picker.ShowDialog(this) != DialogResult.OK) return;
+                var texElec = kits.Single(kit => kit.NetworkCard == "TexElec Serial");
+                var sockets = kits.Single(kit => kit.PortableSockets);
+                var destination = BundledKit.ExportTexElecTimingPair(picker.SelectedPath, endpoint, texElec, sockets);
+                if (LauncherDialogs.Confirm(this, "Both timing kits are ready in " + destination + ". Open destination?", "Export complete"))
                     OpenFolder(destination);
             }
         }
@@ -215,15 +233,36 @@ namespace CommanderX16
             }
         }
 
+        internal static string ExportTexElecTimingPair(string parent, IPEndPoint endpoint, BundledKit native, BundledKit sockets)
+        {
+            var first = native.ReadExportFiles();
+            var second = sockets.ReadExportFiles();
+            var config = Encoding.ASCII.GetBytes("@" + endpoint + "\r\n");
+            first.Add("FIXTURE.CFG", config);
+            second.Add("FIXTURE.CFG", config);
+            second.Add("CARD.CFG", CardConfig(false));
+
+            string basePath = Path.Combine(parent, "GOPHER-TIMING-TEXELEC");
+            string destination = basePath;
+            for (int suffix = 2; Directory.Exists(destination) || File.Exists(destination); suffix++)
+                destination = basePath + "-" + suffix;
+            CopyTo(Path.Combine(destination, "NATIVE"), first);
+            CopyTo(Path.Combine(destination, "SOCKETS"), second);
+            return destination;
+        }
+
         internal static byte[] CardConfig(bool useCalypso) => Encoding.ASCII.GetBytes(useCalypso ? "C" : "T");
 
-        internal static void WriteFixtureConfig(string folder, IPEndPoint endpoint)
+        internal static void WriteFixtureConfig(string folder, IPEndPoint endpoint) =>
+            WriteDiagnosticConfig(folder, endpoint, GopherSuite.Comparison);
+
+        internal static void WriteDiagnosticConfig(string folder, IPEndPoint endpoint, GopherSuite suite)
         {
             var path = Path.Combine(folder, "FIXTURE.CFG");
             var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
-                File.WriteAllText(temporary, "@" + endpoint + "\r\n", Encoding.ASCII);
+                File.WriteAllText(temporary, (suite == GopherSuite.Transfer ? "!" : "@") + endpoint + "\r\n", Encoding.ASCII);
                 if (File.Exists(path)) File.Replace(temporary, path, null);
                 else File.Move(temporary, path);
             }
