@@ -2,7 +2,7 @@ name: Verify Gopher LAN and diagnostic kit
 
 on:
   push:
-    branches: [fix-gopher-lan-interface, calypso-overlay-draft, calypso-portable-gopher-integration, gopher-run-target, three-x16net-gophers, windows-gopher-release, release-publish-1.0.11, gopher-diagnostic-parity]
+    branches: [fix-gopher-lan-interface, calypso-overlay-draft, calypso-portable-gopher-integration, gopher-run-target, three-x16net-gophers, windows-gopher-release, release-publish-1.0.12, gopher-diagnostic-parity]
   workflow_dispatch:
 
 permissions:
@@ -27,7 +27,7 @@ jobs:
           . .\Scripts\WindowsGopher\Browser.ps1
           . .\Scripts\WindowsGopher\Parity.ps1
           .\Build.ps1
-          $setup = Join-Path $PWD 'dist\X16ForAllTime-1.0.11-Setup.exe'
+          $setup = Join-Path $PWD 'dist\X16ForAllTime-1.0.12-Setup.exe'
           $previous = Join-Path $env:RUNNER_TEMP 'previous-1.0.9.exe'
           $destination = Join-Path $env:RUNNER_TEMP 'gopher-lan-launcher'
           Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/retrodores/x16-for-all-time/releases/download/v1.0.9/X16ForAllTime-1.0.9-Setup.exe' -OutFile $previous
@@ -89,9 +89,18 @@ jobs:
             BuildDefaultsMigrated = $true
             RunFoldersRoot = $state
           } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $state 'settings.json') -Encoding ASCII
+          $latestOfficial = Join-Path $env:RUNNER_TEMP 'previous-1.0.11.exe'
+          Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/retrodores/x16-for-all-time/releases/download/v1.0.11/X16ForAllTime-1.0.11-Setup.exe' -OutFile $latestOfficial
+          if ((Get-FileHash $latestOfficial).Hash -ne '9facd3fb44c6344cfc25c18a6dc7f82d4ebf10cd29e813ecc1f85207b48150bb') {
+            throw 'The previous official installer checksum did not match.'
+          }
+          Install-Launcher $latestOfficial @()
+          $previousExe = Get-Item (Join-Path $destination 'X16ForAllTime.exe')
+          if ($previousExe.VersionInfo.FileVersion -ne '1.0.11.0') { throw 'The upgrade test did not install 1.0.11 in place.' }
+
           Install-Launcher $setup @()
           $exe = Get-Item (Join-Path $destination 'X16ForAllTime.exe')
-          if ($exe.VersionInfo.FileVersion -ne '1.0.11.0') { throw 'The installed launcher was not upgraded.' }
+          if ($exe.VersionInfo.FileVersion -ne '1.0.12.0') { throw 'The installed launcher was not upgraded.' }
 
           Add-Type -AssemblyName System.Windows.Forms
           $assembly = [Reflection.Assembly]::LoadFrom($exe.FullName)
@@ -646,11 +655,11 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: X16ForAllTime-Windows-Setup
-          path: dist/X16ForAllTime-1.0.11-Setup.exe
+          path: dist/X16ForAllTime-1.0.12-Setup.exe
           if-no-files-found: error
 
   publish:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/release-publish-1.0.11'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/release-publish-1.0.12'
     needs: [windows]
     runs-on: ubuntu-latest
     permissions:
@@ -668,12 +677,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag=v1.0.11
-          asset=X16ForAllTime-1.0.11-Setup.exe
+          tag=v1.0.12
+          asset=X16ForAllTime-1.0.12-Setup.exe
           (cd dist && sha256sum "$asset" > "$asset.sha256")
           gh release create "$tag" "dist/$asset" "dist/$asset.sha256" \
             --target "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY" --latest \
-            --title 'X16 For All Time 1.0.11' --notes-file .github/release-notes-1.0.11.md
+            --title 'X16 For All Time 1.0.12' --notes-file .github/release-notes-1.0.12.md
           gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,assets |
             jq -e --arg exe "$asset" --arg sum "$asset.sha256" \
               '.isDraft == false and .isPrerelease == false and ([.assets[].name] | index($exe) != null and index($sum) != null)'

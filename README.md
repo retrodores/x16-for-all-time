@@ -57,7 +57,7 @@ The port specification describes the launcher, X16 Files JSON feed, ZIP handling
 
 ## Build on Windows
 
-Use a Visual Studio Developer PowerShell with the .NET Framework 4.8 targeting pack and Inno Setup 6. Run .\Build.ps1 to compile the application and create `dist\X16ForAllTime-1.0.11-Setup.exe`. Use -ISCC if Inno Setup is installed elsewhere. Windows PowerShell 5.1 handles emulator release discovery and installation.
+Use a Visual Studio Developer PowerShell with the .NET Framework 4.8 targeting pack and Inno Setup 6. Run .\Build.ps1 to compile the application and create `dist\X16ForAllTime-1.0.12-Setup.exe`. Use -ISCC if Inno Setup is installed elsewhere. Windows PowerShell 5.1 handles emulator release discovery and installation.
 
 ## Installing and removing emulators
 
