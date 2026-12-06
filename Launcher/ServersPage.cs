@@ -215,12 +215,12 @@ namespace CommanderX16
                 finally { address.EndUpdate(); }
             }
 
-            void StartListener(IPEndPoint saved = null, string savedTranscript = null)
+            void StartListener(IPEndPoint saved = null, string savedTranscript = null, bool savedTrace = false)
             {
                 if (gopher != null)
                 {
-                    if (saved != null && !gopher.Endpoint.Equals(saved))
-                        throw new InvalidOperationException("Stop the listener at " + gopher.Endpoint + " before replaying the run at " + saved + ".");
+                    if (saved != null && (!gopher.Endpoint.Equals(saved) || gopher.TraceAtGetTiming != savedTrace))
+                        throw new InvalidOperationException("Stop the current listener before replaying the saved fixture at " + saved + ".");
                     return;
                 }
                 var bind = saved?.Address ?? (lan.Checked ? SelectedLanAddress() : IPAddress.Loopback);
@@ -228,13 +228,14 @@ namespace CommanderX16
                     throw new InvalidOperationException("Choose a LAN adapter or enter its IPv4 address. LAN mode needs an address other devices can reach.");
 
                 gopherOutput = PrepareGopherOutput();
+                if (saved == null) probeOutput = null;
                 string fixture = Path.Combine(BundledGopher, "fixture.json");
                 gopherTranscript = savedTranscript ?? Path.Combine(gopherOutput,
                     "Gopher-" + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff") + "-" + Guid.NewGuid().ToString("N") + ".log");
                 using (File.Open(gopherTranscript, FileMode.Append, FileAccess.Write)) { }
                 try
                 {
-                    gopher = new GopherFixtureServer(fixture, bind, saved?.Port ?? (int)port.Value, ReportFromListener, saved == null && atGetTiming.Checked);
+                    gopher = new GopherFixtureServer(fixture, bind, saved?.Port ?? (int)port.Value, ReportFromListener, saved == null ? atGetTiming.Checked : savedTrace);
                 }
                 catch (SocketException error) when (error.SocketErrorCode == SocketError.AddressNotAvailable)
                 {
@@ -242,13 +243,13 @@ namespace CommanderX16
                         ". Refresh adapters and choose one of the listed addresses.", error);
                 }
                 RefreshServerControls();
-                Log("Listening on " + gopher.Endpoint + ". " + (atGetTiming.Checked ? "AT&G timing profile. " : "") + "Transcript " + gopherTranscript);
+                Log("Listening on " + gopher.Endpoint + ". " + (gopher.TraceAtGetTiming ? "AT&G timing profile. " : "") + "Transcript " + gopherTranscript);
             }
 
             restoreGopherListener = entry =>
             {
                 if (string.IsNullOrEmpty(entry.GopherAddress) || entry.GopherPort == 0) return;
-                StartListener(new IPEndPoint(IPAddress.Parse(entry.GopherAddress), entry.GopherPort), entry.GopherTranscript);
+                StartListener(new IPEndPoint(IPAddress.Parse(entry.GopherAddress), entry.GopherPort), entry.GopherTranscript, entry.GopherTraceAtGetTiming);
             };
 
             void WriteConfig()
@@ -304,7 +305,7 @@ namespace CommanderX16
                 var entry = new RunHistoryEntry { Name = Path.GetFileNameWithoutExtension(path), Path = path,
                     Mode = "Servers", NetworkCard = selectedCard.NetworkCard, NetworkAccess = method,
                     GopherAddress = gopher.Endpoint.Address.ToString(), GopherPort = gopher.Endpoint.Port,
-                    GopherTranscript = gopherTranscript };
+                    GopherTranscript = gopherTranscript, GopherTraceAtGetTiming = gopher.TraceAtGetTiming };
                 var ended = new TaskCompletionSource<bool>();
                 launching = true;
                 try
@@ -386,6 +387,7 @@ namespace CommanderX16
                 var firstCard = CurrentCard();
                 string root = plannedRoot;
                 checking = true;
+                probeOutput = null;
                 results.Text = "";
                 RefreshServerControls();
                 try

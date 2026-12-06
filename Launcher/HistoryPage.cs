@@ -19,6 +19,7 @@ namespace CommanderX16
         [DataMember(EmitDefaultValue = false)] public string NetworkAccess;
         [DataMember(EmitDefaultValue = false)] public string GopherAddress;
         [DataMember(EmitDefaultValue = false)] public int GopherPort;
+        [DataMember(EmitDefaultValue = false)] public bool GopherTraceAtGetTiming;
         [DataMember(EmitDefaultValue = false)] public string GopherTranscript;
         [DataMember] public string Path;
         [DataMember] public Request Command;

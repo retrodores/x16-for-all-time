@@ -21,6 +21,7 @@ namespace CommanderX16
         private readonly bool atGetTiming;
         internal IPEndPoint Endpoint => (IPEndPoint)listener.LocalEndpoint;
         internal int Version => fixture.Version;
+        internal bool TraceAtGetTiming => atGetTiming;
 
         internal GopherFixtureServer(string manifest, IPAddress address, int port, Action<string> log, bool atGetTiming)
         {
