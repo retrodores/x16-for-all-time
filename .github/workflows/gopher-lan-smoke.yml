@@ -611,6 +611,7 @@ jobs:
             $lan.Checked = $false
             Check-Listener '127.0.0.1'
           } catch {
+            Write-Host $_.Exception.ToString()
             Write-Host $_.ScriptStackTrace
             throw
           } finally {

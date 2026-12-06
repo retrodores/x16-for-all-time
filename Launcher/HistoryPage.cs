@@ -117,9 +117,10 @@ namespace CommanderX16
             {
                 var entry = SelectedHistory;
                 args.Cancel = entry == null;
-                replay.Enabled = entry != null && !launching;
+                replay.Enabled = replayHistory.Enabled;
                 runAnother.Enabled = !launching && Directory.Exists(entry?.EffectiveCommand?.WorkingDirectory);
-                openRun.Enabled = copyCommand.Enabled = entry?.EffectiveCommand != null;
+                openRun.Enabled = Directory.Exists(entry?.EffectiveCommand?.WorkingDirectory);
+                copyCommand.Enabled = !string.IsNullOrWhiteSpace(entry?.EffectiveCommand?.Exe);
                 openHost.Visible = HistoryHostFolder(entry?.EffectiveCommand) != null;
             };
             historyList.MouseDown += (sender, args) =>
@@ -155,11 +156,11 @@ namespace CommanderX16
                 historyList.Items.Clear();
                 foreach (var entry in (store.Data.History ?? new List<RunHistoryEntry>()).AsEnumerable().Reverse())
                 {
-                    string args = entry.Command.Arguments;
+                    string args = entry.EffectiveCommand?.Arguments;
                     var row = new ListViewItem(new[]
                     {
                         entry.Name, entry.Started.ToLocalTime().ToString("g"), entry.Mode + " · " + entry.Source,
-                        entry.Emulator.Name, Launch.OptionValue(args, "-mhz") ?? "Default",
+                        entry.Emulator?.Name ?? "Unknown", Launch.OptionValue(args, "-mhz") ?? "Default",
                         Launch.OptionValue(args, "-ram", " KiB") ?? "Default",
                         Launch.HasExtraOption(args, "-c816") ? "65C816" :
                             Launch.HasExtraOption(args, "-c02") ? "65C02" : "Default"
@@ -182,7 +183,7 @@ namespace CommanderX16
         private void UpdateHistorySelection()
         {
             var entry = SelectedHistory;
-            replayHistory.Enabled = !launching && entry != null;
+            replayHistory.Enabled = !launching && entry?.Emulator != null && entry.Options != null;
             var command = entry?.EffectiveCommand;
             if (command == null)
             {
@@ -191,11 +192,13 @@ namespace CommanderX16
             }
 
             var sdImage = Launch.OptionValue(command.Arguments, "-sdcard");
-            historyDetails.Text = CommandPreview(command);
+            historyDetails.Text = string.IsNullOrWhiteSpace(command.Exe)
+                ? "Working directory: " + command.WorkingDirectory
+                : CommandPreview(command);
             if (entry.NetworkAccess != null)
             {
-                bool bothInstalled = Regex.IsMatch(command.Arguments, @"(?:^| )-serialcard(?= |$)") &&
-                    Regex.IsMatch(command.Arguments, @"(?:^| )-calypsocard(?= |$)");
+                bool bothInstalled = Launch.HasExtraOption(command.Arguments, "-serialcard") &&
+                    Launch.HasExtraOption(command.Arguments, "-calypsocard");
                 historyDetails.AppendText(Environment.NewLine + entry.NetworkAccess + " · Requested " + entry.NetworkCard +
                     (bothInstalled ? " · Both cards installed" : " · One card installed"));
                 if (entry.NetworkAccess == "Portable sockets" && !string.IsNullOrEmpty(command.WorkingDirectory))
@@ -280,7 +283,7 @@ namespace CommanderX16
 
         private async Task ReplayHistory(RunHistoryEntry entry)
         {
-            if (launching || entry == null) return;
+            if (launching || entry?.Emulator == null || entry.Options == null) return;
             var replay = entry.Copy();
             if (entry.RestoredPath != null && (File.Exists(entry.RestoredPath) ||
                 !File.Exists(entry.Path) && Directory.Exists(Path.GetDirectoryName(entry.RestoredPath))))
