@@ -2,7 +2,7 @@ name: Verify Gopher LAN and diagnostic kit
 
 on:
   push:
-    branches: [fix-gopher-lan-interface, calypso-overlay-draft, calypso-portable-gopher-integration, gopher-run-target, three-x16net-gophers, windows-gopher-release]
+    branches: [fix-gopher-lan-interface, calypso-overlay-draft, calypso-portable-gopher-integration, gopher-run-target, three-x16net-gophers, windows-gopher-release, release-publish-1.0.11]
   workflow_dispatch:
 
 permissions:
@@ -160,8 +160,7 @@ jobs:
             throw 'An existing custom Calypso flag was lost or duplicated.'
           }
           Write-Host 'Verified overlay 0.3.0, all four card selections, and existing Calypso arguments.'
-          Copy-Item $setup 'dist\X16ForAllTime-1.0.11-Run-Target-Draft-Setup.exe'
-          Get-FileHash 'dist\X16ForAllTime-1.0.11-Run-Target-Draft-Setup.exe'
+          Get-FileHash $setup
           $form = [Activator]::CreateInstance($formType, [object[]] @($store))
           try {
             $preexistingEmulators = @(Get-Process x16emu -ErrorAction SilentlyContinue | ForEach-Object Id)
@@ -368,8 +367,8 @@ jobs:
             $boundEndpoint = $server.GetType().GetProperty('Endpoint', 36).GetValue($server)
             $output = $page.Controls.Find('GopherOutputPath', $true)[0].Text
             Close-TestEmulators
-            $historyBrowserFolder = $null
             function Check-Browser($method, $card) {
+              Write-Host "Launching browser for $card, access method $method."
               $access.SelectedIndex = $method
               Select-RunTarget $card
               $diagnostic.SelectedItem = 'GOPHER.PRG'
@@ -612,6 +611,9 @@ jobs:
             Check-Listener $address
             $lan.Checked = $false
             Check-Listener '127.0.0.1'
+          } catch {
+            Write-Host $_.ScriptStackTrace
+            throw
           } finally {
             Close-TestEmulators
             $form.Close()
@@ -621,6 +623,39 @@ jobs:
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: X16ForAllTime-Run-Target-Draft
-          path: dist/X16ForAllTime-1.0.11-Run-Target-Draft-Setup.exe
+          name: X16ForAllTime-Windows-Setup
+          path: dist/X16ForAllTime-1.0.11-Setup.exe
           if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/release-publish-1.0.11'
+    needs: [windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: X16ForAllTime-Windows-Setup
+          path: dist
+      - name: Publish the verified Windows installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=v1.0.11
+          asset=X16ForAllTime-1.0.11-Setup.exe
+          (cd dist && sha256sum "$asset" > "$asset.sha256")
+          gh release create "$tag" "dist/$asset" "dist/$asset.sha256" \
+            --target "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY" --latest \
+            --title 'X16 For All Time 1.0.11' --notes-file .github/release-notes-1.0.11.md
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,assets |
+            jq -e --arg exe "$asset" --arg sum "$asset.sha256" \
+              '.isDraft == false and .isPrerelease == false and ([.assets[].name] | index($exe) != null and index($sum) != null)'
+          tmp=$(mktemp -d)
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir "$tmp"
+          (cd "$tmp" && sha256sum --check "$asset.sha256")
+          cmp "dist/$asset" "$tmp/$asset"
