@@ -1,30 +1,29 @@
 {
-  "repository": "https://codeberg.org/smrobtzz/x16-esp-fw",
-  "commit": "release 9",
-  "source_patch": "Scripts/GopherProbe/probe.asm",
+  "repository": "retrodores/x16net",
+  "commit": "e6e14baefa3b966bf919d1610cff0fd0a62176cf",
   "fixture_version": 1,
   "sha256": {
     "CPROBE.PRG": "79bc3b85ca093b2066145aa6ff0489c7f210d1171042e274a3ff10fbe8030ad8",
+    "DIAGNOSTICS.md": "f15eaef0772e2254980583d2316da0d46b223a95ebaa980b829d8e60239f30ae",
+    "GCOMPARE.PRG": "a8d71f6d5e1f234d7e106b2bf53bbbe6fc507443c998376dfcf2cd74f373b2be",
+    "GDIAG.PRG": "52dacaee6fac833e330536ce8cba96e9c423d352752c8125aa7a096c568bdb30",
+    "GILLHAM-LICENSE": "4649786d5118452ddf64913eb30031b61ffa49be3328c702087cd4aa0ac2b5c2",
+    "GOPHER.PRG": "3a326762dd2e32c18605a8101646481f8b9bb7f5376d07a27634a10008961590",
+    "GTIMING.PRG": "17c9ad81213c41b9c413c72795289e331a8eba357b807c9c357257d02fc2f798",
+    "LICENSE": "012dfee11dd277259d1bf656e105e2cf6781da24536f19eaea5deab39f4b3183",
     "NET.BIN": "d72b018201759aa1d772cffaff483883e5cf885f6b93aa6274b62dfc6268b1bb",
     "README.md": "02ddd206e06d26809e03268be274553a3633bdfaac17a0e7c83206783a0d25de",
-    "net-bin-source.tar.gz": "b600f7c068bfb6b6668ee9697b9e6b4cebd8004052f70a98d868b77be1b0bc07",
-    "GOPHER.PRG": "3a326762dd2e32c18605a8101646481f8b9bb7f5376d07a27634a10008961590",
-    "GILLHAM-LICENSE": "4649786d5118452ddf64913eb30031b61ffa49be3328c702087cd4aa0ac2b5c2",
-    "libnet.p8": "c1efc23b09f924b0b26053d42e6970d6a7257abded5bebefe6aba6a1b6a73a4c",
+    "THIRD-PARTY.md": "5fa7a93ed46de91118ea923fd5afc13ef524b2db3237af1b949528af8fdd1220",
+    "fixture.json": "f5a35a81a44a74a3651366dac2169da231ad8280144417920206273cca7a3b90",
+    "gopher_diag_decode.py": "a2e845c05880a88bab9d3b2d1b1d85e523d577b58dbcd2a946c081902fbb53c1",
+    "gopher_diag_fixture.py": "0d55f38e400d6d21c6e917cfdb89e5a2d03a9eeea0dc44407ba8989d8fc956fc",
     "lib.p8": "3cb98b4d24a2ffb6b3b3a12c2b77cd61f74f6f285f44e0c5427edd23cf8e36d8",
-    "THIRD-PARTY.md": "5fa7a93ed46de91118ea923fd5afc13ef524b2db3237af1b949528af8fdd1220"
+    "libnet.p8": "c1efc23b09f924b0b26053d42e6970d6a7257abded5bebefe6aba6a1b6a73a4c",
+    "net-bin-source.tar.gz": "b600f7c068bfb6b6668ee9697b9e6b4cebd8004052f70a98d868b77be1b0bc07"
   },
-  "browser": {
-    "repository": "retrodores/x16net",
-    "commit": "fe4e9e491bdec6149018edcfdc8d649bcc379f1c",
-    "entry_point": "examples/calypso/gopher_calypso.p8",
-    "build": "make calypso-gopher",
-    "compiler": "Prog8 14.0-BETA3",
-    "bindings": {
-      "repository": "gillham/X16",
-      "commit": "5c159183c57444e2a54ebb270f2736937133dd45",
-      "path": "gopher/src/libnet.p8"
-    }
-  },
-  "browser_source_commit": "fe4e9e491bdec6149018edcfdc8d649bcc379f1c"
+  "build": "make gopher-kit (Prog8 14.0-BETA3, 64tass 1.59.3120)",
+  "launcher_probe": {
+    "path": "Scripts/GopherProbe/probe.asm",
+    "commit": "88b89e0c88cb1a65a55a0d9052279513eb8415b9"
+  }
 }

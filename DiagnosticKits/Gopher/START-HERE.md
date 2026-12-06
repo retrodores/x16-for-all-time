@@ -2,6 +2,24 @@
 
 This kit contains the updated browser, the matching x16net library, a restartable timing diagnostic, and the Perl fixture server. Keep the server script with its matching `fixture.json`. If using the launcher server, select the fixture version bundled with these PRGs. Use the 8 MHz X16 with the TexElec serial card and ZiModem already connected to Wi-Fi.
 
+## Choose a browser
+
+Each folder has its own `GOPHER.PRG`. Run it from that folder so it can find
+its driver. Use R49 Serial/Network overlay 0.3.0 for Calypso emulation.
+
+| Folder | Browser | Runtime files |
+| --- | --- | --- |
+| ZIP root | Native TexElec | `x16net.bin` |
+| `CALYPSO/` | Native Calypso | `NET.BIN` |
+| `SOCKETS/` | Portable | `sockets.bin` and the selected backend driver |
+
+For portable runs, put ASCII `T` or `C` in `CARD.CFG` or choose the card at
+startup. Write `@host:port` to `FIXTURE.CFG` in `SOCKETS/` to run
+`SPROBE.PRG`. It checks the fixture, reconnect and delayed replies. The
+diagnostics GDIAG, GCOMPARE and GTIMING in the ZIP root use native TexElec.
+The separate TPROBE and CPROBE are maintained in
+[X16 For All Time](https://github.com/retrodores/x16-for-all-time).
+
 ## Start the fixture on Windows
 
 Extract the ZIP to a new folder and open CMD there. Run one of these commands and leave CMD open.
@@ -43,34 +61,9 @@ resume. A completed run exits if you decline. The program checks the fixture
 before changing the existing journal. A browser session appends when you
 decline to overwrite.
 
-## Compare raw TCP with the modem's AT&G command
-
-For an emulator run in the launcher, open **Servers**, choose the bundled
-Gopher kit, select **GCOMPARE.PRG**, and run the diagnostic. The launcher
-starts the fixture listener, writes its endpoint to `FIXTURE.CFG`, and
-launches the PRG in the output folder. For a physical X16, copy the matched
-PRGs, `x16net.bin`, and `FIXTURE.CFG` to the same SD directory. Use the PC's
-LAN IPv4 address in the config for physical hardware.
-
-GCOMPARE uses a valid `@host:port` line in `FIXTURE.CFG` automatically.
-If the file is missing, unreadable, or invalid, enter the fixture's IP
-address or hostname and its TCP port at the prompts. If the fixture check
-fails, press **Enter** or **R** to retry, **E** to edit the endpoint, or
-**Esc** to quit. The program keeps your existing journal until a fixture
-check succeeds.
-
-For GDIAG, an `@host:port` line selects the local comparison suite.
-GDIAG can run the live-site suite without that config file.
-For a fresh comparison, use a new output folder or copy the old journal
-elsewhere and choose **Y** at the overwrite prompt.
-
-The emulator comparison should report **9 recorded, 9 passed**. After
-the fixture probe, the transcript should show `/menu`, `/next`, `/gap`,
-and `/after-gap` for raw TCP, followed by the same four selectors and a
-final `/gap` for AT&G. The listener expects the leading slash on each.
-Collect `COMPARE.LOG` or `GDIAG.LOG` with the server transcript.
-Use `python gopher_diag_decode.py COMPARE.LOG` from a folder containing the
-decoder, the matching Python fixture, and `fixture.json`.
+The kit also includes `GCOMPARE.PRG` and `GDIAG.PRG`. GCOMPARE accepts an
+`@host:port` line in `FIXTURE.CFG` or prompts for the address and port. GDIAG can
+run its public tests without a local fixture.
 
 ## Try the browser
 
@@ -79,10 +72,20 @@ LOAD"GOPHER.PRG",8
 RUN
 ```
 
-1. In X16 For All Time, start the listener in **Servers**, select **GOPHER.PRG**, and click **Run diagnostic**. At the IP address or hostname prompt, enter the fixture IP. Enter the printed port at the TCP port prompt. At the selector prompt, type `/lab`.
+1. At the IP address or hostname prompt, enter the fixture IP. Enter the printed port at the TCP port prompt. At the selector prompt, type `/lab`.
 2. Press Enter on **Replay the short response**. The server sends exactly 4,476 bytes. Check for a magenta incomplete-response message and confirm the same link is still selected.
-3. Press **D**. Use the arrow keys and Enter to open **Technical details** and **Save report to GOPHER.LOG**. The report should show `/cut` as the attempted selector, `/lab` as the displayed selector, and 4,476 bytes received with no final dot. Press Esc to return to the same selected link or use **Retry request** from the menu.
+3. Press **D**. Use the arrow keys and Enter to open **Technical details** and **Save report to GOPHER.LOG**. The attempted selector should be `/cut` and the displayed page should be `/lab`. Press Esc to return to the same selected link or use **Retry request** from the menu.
 4. Press Down and Enter on **Open the full response**. If it loads, press **B** to return to the two-link menu. The real hardware may still truncate the fast response. If this happens, the browser should stay on the menu and respond to keys.
 5. Press **G** to try your usual Floodgap weather and SDF recent-pages links. Enter the hostname, then the port and selector. Press Enter at the port prompt to use the displayed default. Enter at the selector prompt opens the root menu.
 
-In X16 For All Time, right-click the GOPHER entry in **History** and choose **Open run folder** to find `GOPHER.LOG`. For a support report, include that file and the listener transcript. If the browser freezes, include the last message visible on the X16.
+Return `TIMING.LOG` and `GOPHER.LOG`. If anything freezes, include the last message you saw on the X16 and any selector lines still visible in CMD.
+
+## Build the kit from source
+
+The `source/` directory contains the browser, all three diagnostics, the
+Prog8 modules and bindings, and the assembly source for `x16net.bin`.
+With Prog8 14.0-BETA3, 64tass, Make and Python 3 installed, run
+`make gopher-kit` from `source/`. The four compiled programs, library binary
+and rebuilt kit are written to `source/build/`. The two additional Gopher
+builds and SPROBE are also compiled by that target. The source tree's README
+describes the optional emulator and machine-code tests.
