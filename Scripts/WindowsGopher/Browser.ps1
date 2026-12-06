@@ -24,13 +24,13 @@ public static class GopherSmokeKeyboard {
 }
 '@
 
-function Wait-GopherJournal($file, $pattern, $offset = 0) {
+function Wait-GopherJournal($file, $pattern) {
     $deadline = [DateTime]::UtcNow.AddSeconds(20)
     do {
         [Windows.Forms.Application]::DoEvents()
         if (Test-Path -LiteralPath $file) {
             $journal = Get-Content -LiteralPath $file -Raw -ErrorAction SilentlyContinue
-            if ($journal.Length -gt $offset -and $journal.Substring($offset) -match $pattern) { return $journal }
+            if ($journal -match $pattern) { return $journal }
         }
         Start-Sleep -Milliseconds 100
     } while ([DateTime]::UtcNow -lt $deadline)
@@ -48,10 +48,10 @@ function Send-GopherText([IntPtr] $window, [string] $value) {
     }
 }
 
-function Invoke-GopherBrowser($process, $directory, $endpoint, $offset) {
+function Invoke-GopherBrowser($process, $directory, $endpoint) {
     $journal = Join-Path $directory 'GOPHER.LOG'
-    Write-Host "Waiting for the browser at $directory, PID $($process.Id), offset $offset."
-    $null = Wait-GopherJournal $journal 'MODEM INIT END' $offset
+    Write-Host "Waiting for the browser at $directory, PID $($process.Id)."
+    $null = Wait-GopherJournal $journal 'MODEM INIT END'
     $window = $process.MainWindowHandle
     Write-Host "Sending /lab to X16Emu window $window at $endpoint."
 
@@ -63,18 +63,18 @@ function Invoke-GopherBrowser($process, $directory, $endpoint, $offset) {
     Start-Sleep -Milliseconds 300
     Send-GopherText $window '/lab'
     [GopherSmokeKeyboard]::Press($window, 0x0D)
-    $null = Wait-GopherJournal $journal 'selector=/lab[\s\S]+DRAW END / FETCH END status=0' $offset
+    $null = Wait-GopherJournal $journal 'selector=/lab[\s\S]+DRAW END / FETCH END status=0'
     Write-Host 'Opened /lab.'
 
     [GopherSmokeKeyboard]::Press($window, 0x0D)
-    $null = Wait-GopherJournal $journal 'RECEIVE END bytes=4476 .*\s+HANGUP END / PARSE BEGIN close=0\s+PREVIOUS PAGE RESTORED status=69' $offset
+    $null = Wait-GopherJournal $journal 'RECEIVE END bytes=4476 .*\s+HANGUP END / PARSE BEGIN close=0\s+PREVIOUS PAGE RESTORED status=69'
     [GopherSmokeKeyboard]::Press($window, 0x44)
     [GopherSmokeKeyboard]::Press($window, 0x28)
     [GopherSmokeKeyboard]::Press($window, 0x0D)
     [GopherSmokeKeyboard]::Press($window, 0x28)
     [GopherSmokeKeyboard]::Press($window, 0x0D)
-    $null = Wait-GopherJournal $journal 'DIAGNOSTIC endpoint=[^\r\n]+bytes=4476 result=69 dot=0[^\r\n]+selector=/cut' $offset
-    $null = Wait-GopherJournal $journal 'DIAGNOSTIC DISPLAYED endpoint=[^\r\n]+selector=/lab' $offset
+    $null = Wait-GopherJournal $journal 'DIAGNOSTIC endpoint=[^\r\n]+bytes=4476 result=69 dot=0[^\r\n]+selector=/cut'
+    $null = Wait-GopherJournal $journal 'DIAGNOSTIC DISPLAYED endpoint=[^\r\n]+selector=/lab'
     Write-Host "Verified /lab, /cut, restored menu and Diagnostics report in $directory."
 }
 

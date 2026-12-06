@@ -374,11 +374,10 @@ jobs:
               $diagnostic.SelectedItem = 'GOPHER.PRG'
               $last = @(BrowserHistory)
               $previousProcesses = @(Get-Process x16emu -ErrorAction SilentlyContinue | ForEach-Object Id)
-              $offset = 0
               if ($method -eq 0 -and $card -eq 'TexElec') {
                 $existingLog = Join-Path $output 'GOPHER.LOG'
                 if (Test-Path -LiteralPath $existingLog) {
-                  $offset = (Get-Content -LiteralPath $existingLog -Raw).Length
+                  Move-Item -LiteralPath $existingLog -Destination (Join-Path $env:RUNNER_TEMP 'native-startup.log')
                 }
               }
               $runButton.PerformClick()
@@ -394,7 +393,7 @@ jobs:
               } while ([DateTime]::UtcNow -lt $deadline)
               if (!$process -or $history.Count -ne ($last.Count+1)) { throw "Browser was not launched for $card, method $method." }
               $directory = ($history | Select-Object -Last 1).Command.WorkingDirectory
-              try { Invoke-GopherBrowser $process $directory $boundEndpoint $offset }
+              try { Invoke-GopherBrowser $process $directory $boundEndpoint }
               finally { if (!$process.HasExited) { Stop-Process -Id $process.Id } }
               return $directory
             }
