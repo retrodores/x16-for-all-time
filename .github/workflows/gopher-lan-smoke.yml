@@ -24,6 +24,7 @@ jobs:
           SDL_AUDIODRIVER: dummy
         run: |
           $ErrorActionPreference = 'Stop'
+          . .\Scripts\WindowsGopher\Browser.ps1
           .\Build.ps1
           $setup = Join-Path $PWD 'dist\X16ForAllTime-1.0.11-Setup.exe'
           $previous = Join-Path $env:RUNNER_TEMP 'previous-1.0.9.exe'
@@ -281,7 +282,7 @@ jobs:
             if ((Get-Content (Join-Path $export 'FIXTURE.CFG') -Raw).Trim() -ne "@$boundEndpoint") {
               throw 'The LAN export did not use the selected address and bound port.'
             }
-            foreach ($file in @('GCOMPARE.PRG', 'GDIAG.PRG', 'GTIMING.PRG', 'GOPHER.PRG', 'x16net.bin', 'x16net.p8', 'TPROBE.PRG')) {
+            foreach ($file in $exportFiles.Keys) {
               if ((Get-FileHash (Join-Path $export $file)).Hash -ne $manifest.sha256.PSObject.Properties[$file].Value) {
                 throw "Bundled programs exported a mismatched $file."
               }
@@ -291,6 +292,16 @@ jobs:
             foreach ($file in $calypsoManifest.sha256.PSObject.Properties) {
               if ((Get-FileHash (Join-Path $calypsoKit $file.Name)).Hash -ne $file.Value) {
                 throw "Calypso installed hash mismatch for $($file.Name)"
+              }
+            }
+            $calKitInstance = $kitType.GetConstructor([type[]] @([string])).Invoke([object[]] @([string] $calypsoKit))
+            $calExportFiles = $kitType.GetMethod('ReadExportFiles', 36).Invoke($calKitInstance, $null)
+            $copyArgs[0] = [string] (Join-Path $env:RUNNER_TEMP 'calypso-sd-export')
+            $copyArgs[1] = $calExportFiles.PSObject.BaseObject
+            $kitType.GetMethod('CopyTo', 40).Invoke($null, $copyArgs)
+            foreach ($file in $calExportFiles.Keys) {
+              if ((Get-FileHash (Join-Path $copyArgs[0] $file)).Hash -ne $calypsoManifest.sha256.PSObject.Properties[$file].Value) {
+                throw "Calypso SD export mismatch for $file"
               }
             }
             $compare = $runButton
@@ -356,6 +367,49 @@ jobs:
             $server = $serverField.GetValue($form)
             $boundEndpoint = $server.GetType().GetProperty('Endpoint', 36).GetValue($server)
             $output = $page.Controls.Find('GopherOutputPath', $true)[0].Text
+            Close-TestEmulators
+            $historyBrowserFolder = $null
+            function Check-Browser($method, $card) {
+              $access.SelectedIndex = $method
+              Select-RunTarget $card
+              $diagnostic.SelectedItem = 'GOPHER.PRG'
+              $last = @(BrowserHistory)
+              $previousProcesses = @(Get-Process x16emu -ErrorAction SilentlyContinue | ForEach-Object Id)
+              $offset = 0
+              if ($method -eq 0 -and $card -eq 'TexElec') {
+                $existingLog = Join-Path $output 'GOPHER.LOG'
+                if (Test-Path -LiteralPath $existingLog) {
+                  $offset = (Get-Content -LiteralPath $existingLog -Raw).Length
+                }
+              }
+              $runButton.PerformClick()
+              $deadline = [DateTime]::UtcNow.AddSeconds(12)
+              do {
+                [Windows.Forms.Application]::DoEvents()
+                $history = @(BrowserHistory)
+                $process = Get-Process x16emu -ErrorAction SilentlyContinue |
+                  Where-Object { $_.Id -notin $previousProcesses -and $_.MainWindowHandle -ne 0 } |
+                  Select-Object -First 1
+                if ($runButton.Enabled -and $history.Count -gt $last.Count -and $process) { break }
+                Start-Sleep -Milliseconds 100
+              } while ([DateTime]::UtcNow -lt $deadline)
+              if (!$process -or $history.Count -ne ($last.Count+1)) { throw "Browser was not launched for $card, method $method." }
+              $directory = ($history | Select-Object -Last 1).Command.WorkingDirectory
+              try { Invoke-GopherBrowser $process $directory $boundEndpoint $offset }
+              finally { if (!$process.HasExited) { Stop-Process -Id $process.Id } }
+              return $directory
+            }
+            function BrowserHistory {
+              $snapshot = Get-Content (Join-Path $state 'settings.json') -Raw -ErrorAction SilentlyContinue
+              if ($snapshot) { ($snapshot | ConvertFrom-Json).History | Where-Object { $_.Name -eq 'GOPHER' -and $_.Mode -eq 'Servers' } }
+            }
+            foreach ($method in @(0, 1)) {
+              foreach ($card in @('TexElec', 'Calypso')) {
+                $historyBrowserFolder = Check-Browser $method $card
+              }
+            }
+            Test-HistoryOpenFolder $form $formType $tabs $historyBrowserFolder
+            $tabs.SelectedTab = $page
             $access.SelectedIndex = 1
             $diagnostic.SelectedIndex = $diagnostic.Items.IndexOf('SPROBE.PRG')
             [Windows.Forms.Application]::DoEvents()
@@ -516,6 +570,34 @@ jobs:
                 $process.Dispose()
               }
             }
+            Test-HistoryOpenFolder $form $formType $tabs $runs[0].Command.WorkingDirectory
+            $tabs.SelectedTab = $page
+            Write-Host 'Verified History Open run folder for both a browser and a probe.'
+            $traceProgram = Join-Path $PWD 'Scripts\WindowsGopher\ReceiveTrace.prg'
+            $tracePath = $formType.GetField('gopherTranscript', 36).GetValue($form)
+            $traceOffset = (Get-Content -LiteralPath $tracePath -Raw).Length
+            foreach ($run in $runs) {
+              $sourceDirectory = $run.Command.WorkingDirectory
+              $traceFolder = Join-Path $env:RUNNER_TEMP ("trace-" + $run.NetworkCard)
+              Copy-Item -LiteralPath $sourceDirectory -Destination $traceFolder -Recurse
+              $traceLog = Join-Path $traceFolder 'GOPHER.LOG'
+              Remove-Item -LiteralPath $traceLog
+              Copy-Item -LiteralPath $traceProgram -Destination (Join-Path $traceFolder 'SPROBE.PRG') -Force
+              $arguments = $run.Command.Arguments.Replace($sourceDirectory, $traceFolder)
+              $process = Start-Process -FilePath $run.Command.Exe -ArgumentList $arguments -WorkingDirectory $traceFolder -PassThru
+              try {
+                $trace = Wait-GopherJournal $traceLog 'RECONNECT PASS|FAIL FIXTURE TRANSFER'
+                Write-Host "$($run.NetworkCard) receive trace.`n$trace"
+                if ($trace -notmatch 'READ END status=6 .* close=0' -or
+                    $trace -notmatch 'FIXTURE bytes=4867 checksum=33302' -or
+                    $trace -notmatch 'RECONNECT PASS') { $portableFailure = $true }
+              } finally {
+                if (!$process.HasExited) { Stop-Process -Id $process.Id }
+                $process.Dispose()
+              }
+            }
+            $listenerTrace = Get-Content -LiteralPath $tracePath -Raw
+            Write-Host $listenerTrace.Substring($traceOffset)
             Write-Host 'Verified absent-card results and separate History run folders.'
             if ($portableFailure) { throw 'At least one Windows portable probe failed its fixture checks. See the guest and listener logs above.' }
             Write-Host 'Verified Windows portable guest checks for both emulator card configurations.'

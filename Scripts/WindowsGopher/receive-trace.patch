@@ -1,0 +1,46 @@
+--- a/examples/socket_probe.p8
++++ b/examples/socket_probe.p8
+@@ -57,11 +57,19 @@
+         if not gopher.begin(false) { return false }
+         uword start=cbm.RDTIM16()
+         bool eof=false
++        ubyte status=1
++        uword size=0
++        uword first_tick=0
++        uword last_tick=0
++        uword again_count=0
+         while cbm.RDTIM16()-start<600 and count<=expected {
+-            ubyte status
+-            uword size
+             status,size,void=sockets.read(17,&buffer)
+             if status>1 and status!=6 { break }
++            if status==1 { again_count++ }
++            if size!=0 {
++                if count==0 { first_tick=cbm.RDTIM16()-start }
++                last_tick=cbm.RDTIM16()-start
++            }
+             ubyte i=0
+             while i<size {
+                 checksum=(checksum<<1 | checksum>>15)+buffer[i]
+@@ -70,7 +78,21 @@
+             count+=size
+             if status==6 { eof=true break }
+         }
++        uword elapsed=cbm.RDTIM16()-start
+         gopher.close()
++        gtrace.start_record("READ END status=")
++        gtrace.number(status)
++        gtrace.field(" ticks=")
++        gtrace.number(elapsed)
++        gtrace.field(" first=")
++        gtrace.number(first_tick)
++        gtrace.field(" last=")
++        gtrace.number(last_tick)
++        gtrace.field(" again=")
++        gtrace.number(again_count)
++        gtrace.field(" close=")
++        gtrace.number(gopher.close_status)
++        gtrace.finish()
+         gtrace.start_record("FIXTURE bytes=")
+         gtrace.number(count)
+         gtrace.field(" checksum=")
