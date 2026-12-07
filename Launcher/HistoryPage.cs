@@ -112,11 +112,11 @@ namespace CommanderX16
             var replay = menu.Items.Add("Run again", null, async (sender, args) => await ReplayHistory(SelectedHistory));
             var runAnother = menu.Items.Add("Run another program from this folder…", null,
                 async (sender, args) => await RunAnotherFromHistory(SelectedHistory));
-            var mountDisk = menu.Items.Add("Mount saved copy", null, async (sender, args) =>
+            var mountDisk = menu.Items.Add("Continue with saved disk…", null, (sender, args) =>
             {
                 var entry = SelectedHistory;
                 string copy = SavedIecCopy(entry);
-                if (copy != null) await ReplayIec(entry, copy);
+                if (copy != null) openSavedIecDisk(entry, copy);
             });
             var openRun = menu.Items.Add("Open run folder", null, (sender, args) =>
                 Attempt(() => OpenRunDirectory(SelectedHistory.EffectiveCommand.WorkingDirectory)));

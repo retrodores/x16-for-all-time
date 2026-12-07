@@ -80,7 +80,7 @@ namespace CommanderX16
             var catalogPage = new TabPage("X16 Files") { Padding = new Padding(12) };
             var kitPage = new TabPage("SD Card Kit") { Padding = new Padding(12) };
             var historyPage = new TabPage("History") { Padding = new Padding(12) };
-            var iecPage = new TabPage("IEC") { Padding = new Padding(12) };
+            var iecPage = new TabPage("IEC disk drive") { Padding = new Padding(12) };
             var serversPage = new TabPage("Servers") { Padding = new Padding(12) };
             pages.TabPages.AddRange(new[] { start, catalogPage, kitPage, emulatorPage, historyPage, iecPage, serversPage });
             pages.Selecting += (sender, args) => args.Cancel = args.TabPage?.Enabled == false;

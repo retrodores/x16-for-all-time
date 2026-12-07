@@ -56,19 +56,31 @@ namespace CommanderX16
                 (Has("-calypsocard") ? "     Calypso" : "");
         }
 
+        internal static string DriveRomProblem(string path, string model)
+        {
+            var file = string.IsNullOrWhiteSpace(path) ? null : new FileInfo(path);
+            if (file?.Exists != true) return $"Choose a 16 KiB {model} drive ROM in Drive settings.";
+            return file.Length == 16384 ? null : $"The {model} drive ROM must be 16 KiB.";
+        }
+
+        internal static string ImageProblem(string path)
+        {
+            var file = string.IsNullOrWhiteSpace(path) ? null : new FileInfo(path);
+            if (file?.Exists != true || !string.Equals(file.Extension, ".d64", StringComparison.OrdinalIgnoreCase))
+                return "Choose an existing D64 image.";
+            long size = file.Length;
+            return size == 174848 || size == 196608 ? null :
+                "Choose a standard 35- or 40-track D64 without an error table.";
+        }
+
         internal Request Prepare(Emulator emulator, Profile profile, string folder)
         {
             if (SerialNetworkOverlay.Detect(emulator.Exe) != SerialNetworkOverlay.IecDraft)
                 throw new InvalidOperationException("Register the supported IEC draft with its matching R49 rom.bin.");
             string options = Launch.OptionArguments(emulator, profile, folder, true);
             DescribeDevices(options);
-            if (!File.Exists(DriveRom) || new FileInfo(DriveRom).Length != 16384)
-                throw new InvalidOperationException("Choose a locally supplied 16 KiB drive ROM.");
-            if (!File.Exists(Image) || !string.Equals(Path.GetExtension(Image), ".d64", StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException("Choose an existing D64 image.");
-            long size = new FileInfo(Image).Length;
-            if (size != 174848 && size != 196608)
-                throw new InvalidOperationException("Choose a standard 35- or 40-track D64 without an error table.");
+            string problem = DriveRomProblem(DriveRom, Model) ?? ImageProblem(Image);
+            if (problem != null) throw new InvalidOperationException(problem);
 
             string rom = Path.GetFullPath(DriveRom);
             string disk = Path.GetFullPath(Image);

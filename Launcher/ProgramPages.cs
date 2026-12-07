@@ -839,7 +839,7 @@ namespace CommanderX16
         }
 
         private async Task StartPreparedProgram(Request request, Action<string> report, Action cleanup = null,
-            RunHistoryEntry entry = null)
+            RunHistoryEntry entry = null, Action<int> onExit = null)
         {
             int attempt = ++launchAttempt;
             string lateError = null;
@@ -847,7 +847,7 @@ namespace CommanderX16
             {
                 lateError = message;
                 if (attempt == launchAttempt && !IsDisposed) report(message);
-            }), cleanup);
+            }), cleanup, onExit);
             if (lateError == null) report("Emulator launched");
             if (entry != null) RecordHistory(entry, request);
         }

@@ -75,17 +75,19 @@ To copy the paired PRGs and library onto an SD card, open **Bundled programs…*
 
 ### IEC draft
 
-Extract the [pinned Windows IEC draft](https://github.com/oodler577/x16-emulator/actions/runs/47760197797/artifacts/16033677634)
+On **IEC disk drive**, choose a standard 35- or 40-track D64. Open **Drive settings…**
+for first-time setup. Extract the [pinned Windows IEC draft](https://github.com/oodler577/x16-emulator/actions/runs/47760197797/artifacts/16033677634)
 into its own folder and add the matching **stock R49** X16 system `rom.bin`. Register that
-`x16emu.exe` from **IEC** or **Emulators** with standard options enabled.
+`x16emu.exe` with standard options enabled. Choose a separate, locally supplied 16 KiB
+drive ROM for the 1541 or 1541-II.
 The artifact ZIP SHA-256 is `5e1b2b22885ad276d28c93cb21f0ffdd36f9b6ee77b22260542744834111ac17`.
-The 1541 and 1541-II DOS ROMs are separate 16 KiB files you supply. Pick a standard
-35- or 40-track D64 and choose **Start with disk**. Wait for the drive to start,
-then enter `LOAD"$",9` and `LIST` for the default device.
 
-Use **2 MHz** for read/write testing. Enable **Save changes to a new D64** before boot,
-save from the X16, and exit the emulator normally. **History → Open run folder**
-opens the saved D64 and optional trace location. **Mount saved copy** opens the latest
-completed copy read-only. Replays create fresh output filenames. See the
-[overlay's IEC notes](https://github.com/oodler577/x16-emulator/blob/1bacc278600440bef77c4624e6dfbb420fdbab8e/IEC.md)
+Start the X16 with the disk mounted. Wait for the drive to start, then type the BASIC
+commands shown on the tab. For device 9, use `LOAD"$",9` followed by `LIST`.
+
+Use **2 MHz** for read/write testing. To preserve changes, select **Save changes in a new D64**,
+save from the X16, and close the emulator normally. The IEC tab and **History → Open run folder**
+show where to find the copy and the optional bus trace. **History → Continue with saved disk…**
+selects the copy recorded for that launch and lets you choose how to open it.
+See the [overlay's IEC notes](https://github.com/oodler577/x16-emulator/blob/1bacc278600440bef77c4624e6dfbb420fdbab8e/IEC.md)
 for timing and disk format details.

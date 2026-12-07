@@ -9,10 +9,10 @@ namespace CommanderX16
 {
     internal static class EmulatorProcess
     {
-        public static Task Start(Request request, IProgress<string> lateFailure = null, Action cleanup = null) =>
-            Task.Run(() => StartAndCheck(request, lateFailure, cleanup));
+        public static Task Start(Request request, IProgress<string> lateFailure = null, Action cleanup = null, Action<int> onExit = null) =>
+            Task.Run(() => StartAndCheck(request, lateFailure, cleanup, onExit));
 
-        private static void StartAndCheck(Request request, IProgress<string> lateFailure, Action cleanup)
+        private static void StartAndCheck(Request request, IProgress<string> lateFailure, Action cleanup, Action<int> onExit)
         {
             var process = new Process
             {
@@ -65,7 +65,8 @@ namespace CommanderX16
                 {
                     try
                     {
-                        if (process.ExitCode == unchecked((int)0xC0000135))
+                        if (onExit != null) onExit(process.ExitCode);
+                        else if (process.ExitCode == unchecked((int)0xC0000135))
                             lateFailure?.Report("A required emulator DLL could not be loaded.");
                         else if (process.ExitCode != 0)
                             lateFailure?.Report("Emulator exited with code " + process.ExitCode + ".");
