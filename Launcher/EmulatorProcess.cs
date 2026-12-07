@@ -12,8 +12,18 @@ namespace CommanderX16
         public static Task Start(Request request, IProgress<string> lateFailure = null, Action cleanup = null, Action<int> onExit = null) =>
             Task.Run(() => StartAndCheck(request, lateFailure, cleanup, onExit));
 
+        internal static void CheckIecSupport(Request request)
+        {
+            if ((Launch.HasExtraOption(request.Arguments, "-iec") ||
+                Launch.HasExtraOption(request.Arguments, "-iec-writeback") ||
+                Launch.HasExtraOption(request.Arguments, "-iec-trace")) &&
+                SerialNetworkOverlay.Detect(request.Exe) != SerialNetworkOverlay.IecDraft)
+                throw new InvalidOperationException("This emulator does not support IEC disk images. Select a build with the IEC extension.");
+        }
+
         private static void StartAndCheck(Request request, IProgress<string> lateFailure, Action cleanup, Action<int> onExit)
         {
+            CheckIecSupport(request);
             var process = new Process
             {
                 StartInfo = new ProcessStartInfo(request.Exe, request.Arguments)

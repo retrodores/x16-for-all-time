@@ -29,6 +29,7 @@ UninstallDisplayIcon={app}\X16ForAllTime.exe
 [Files]
 Source: "{#BinDir}\X16ForAllTime.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#BinDir}\X16ForAllTime.exe.config"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#BinDir}\R49-IEC-Overlay.zip"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#BinDir}\X16.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#BinDir}\DiagnosticKits\*"; DestDir: "{app}\DiagnosticKits"; Flags: ignoreversion recursesubdirs
 

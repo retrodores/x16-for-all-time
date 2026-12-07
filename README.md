@@ -75,12 +75,15 @@ To copy the paired PRGs and library onto an SD card, open **Bundled programs…*
 
 ### IEC draft
 
-On **IEC disk drive**, choose a standard 35- or 40-track D64. Open **Drive settings…**
-for first-time setup. Extract the [pinned Windows IEC draft](https://github.com/oodler577/x16-emulator/actions/runs/47760197797/artifacts/16033677634)
-into its own folder and add the matching **stock R49** X16 system `rom.bin`. Register that
-`x16emu.exe` with standard options enabled. Choose a separate, locally supplied 16 KiB
-drive ROM for the 1541 or 1541-II.
-The artifact ZIP SHA-256 is `5e1b2b22885ad276d28c93cb21f0ffdd36f9b6ee77b22260542744834111ac17`.
+In **Emulators → Install or update**, choose R49 Win64 and check the extension box
+for TexElec Serial, Calypso, and IEC disk images. The installer combines stock R49
+with the verified [Windows IEC draft](https://github.com/oodler577/x16-emulator/actions/runs/47760197797/artifacts/16033677634).
+Choose **Start emulator** to boot directly into BASIC.
+
+On **IEC disk drive**, choose a standard 35- or 40-track D64. The launcher selects
+an IEC-capable build automatically. The first disk launch asks for a locally
+supplied 16 KiB drive ROM for the selected model and remembers it for later.
+Use **Drive settings…** to choose a different drive model or ROM.
 
 Start the X16 with the disk mounted. Wait for the drive to start, then type the BASIC
 commands shown on the tab. For device 9, use `LOAD"$",9` followed by `LIST`.

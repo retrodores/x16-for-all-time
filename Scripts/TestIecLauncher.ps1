@@ -72,3 +72,57 @@ try {
 } finally {
     Remove-Item -LiteralPath $folder -Recurse -Force
 }
+
+# Install the same verified R49 package used by the checkbox, then check the launch gate.
+$base = Split-Path -Parent $Exe
+$requestFile = Join-Path $env:RUNNER_TEMP 'iec-install-request.json'
+$resultFile = Join-Path $env:RUNNER_TEMP 'iec-install-result.json'
+$install = @{
+    Action = 'Install'
+    Destination = Join-Path $env:RUNNER_TEMP 'R49 IEC'
+    SerialOverlay = $true
+    Release = @{
+        Tag = 'r49'
+        Asset = 'x16emu_win64-r49.zip'
+        Url = 'https://github.com/X16Community/x16-emulator/releases/download/r49/x16emu_win64-r49.zip'
+    }
+}
+$install | ConvertTo-Json | Set-Content -LiteralPath $requestFile -Encoding UTF8
+& powershell.exe -NoProfile -NonInteractive -File (Join-Path $base 'X16.ps1') -RequestFile $requestFile -ResultFile $resultFile
+if ($LASTEXITCODE -ne 0) { throw (Get-Content -LiteralPath $resultFile -Raw) }
+$installed = (Get-Content -LiteralPath $resultFile -Raw | ConvertFrom-Json).Exe
+$overlay = $assembly.GetType('CommanderX16.SerialNetworkOverlay', $true)
+if ($overlay.GetMethod('Detect').Invoke($null, [object[]]@($installed)) -ne 'IEC draft 1bacc27') {
+    throw 'Installer did not install a recognized IEC emulator.'
+}
+
+$older = Join-Path $env:RUNNER_TEMP 'R49 overlay 0.3.0'
+$olderZip = Join-Path $env:RUNNER_TEMP 'r49-overlay-030.zip'
+Invoke-WebRequest -UseBasicParsing -TimeoutSec 120 -Uri 'https://github.com/oodler577/x16-emulator/releases/download/serial-network-v0.3.0/x16emu-serial-network-windows-x86_64.zip' -OutFile $olderZip
+if ((Get-FileHash -LiteralPath $olderZip -Algorithm SHA256).Hash -ne '774e1d5268139f0780b6d7197cc7676378a28da14c1d5e4ad3c94a5526d40209') {
+    throw 'The legacy overlay test ZIP has the wrong checksum.'
+}
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+[IO.Compression.ZipFile]::ExtractToDirectory($olderZip, $older)
+Copy-Item -LiteralPath (Join-Path (Split-Path -Parent $installed) 'rom.bin') -Destination $older
+$olderExe = Join-Path $older 'x16emu.exe'
+if ($overlay.GetMethod('Detect').Invoke($null, [object[]]@($olderExe)) -ne '0.3.0') {
+    throw 'The prior network extension is no longer recognized.'
+}
+$check = $assembly.GetType('CommanderX16.EmulatorProcess', $true).GetMethod('CheckIecSupport', 40)
+$requestType.GetField('Exe').SetValue($request, $olderExe)
+$requestType.GetField('Arguments').SetValue($request, '-serialcard -calypsocard')
+$check.Invoke($null, [object[]]@($request))
+foreach ($flag in @('-iec', '-iec-writeback', '-iec-trace')) {
+    $requestType.GetField('Arguments').SetValue($request, "$flag placeholder")
+    $rejected = $false
+    try { $check.Invoke($null, [object[]]@($request)) }
+    catch {
+        if ($_.Exception.GetBaseException().Message -notlike '*does not support IEC*') { throw }
+        $rejected = $true
+    }
+    if (!$rejected) { throw "The prior extension was allowed to launch with $flag." }
+    $requestType.GetField('Exe').SetValue($request, $installed)
+    $check.Invoke($null, [object[]]@($request))
+    $requestType.GetField('Exe').SetValue($request, $olderExe)
+}

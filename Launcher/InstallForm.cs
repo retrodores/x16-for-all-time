@@ -16,9 +16,10 @@ namespace CommanderX16
         private readonly TextBox destination = new TextBox { ReadOnly = true, Dock = DockStyle.Fill };
         private readonly CheckBox serialOverlay = new CheckBox
         {
-            Text = "Install Serial/Network overlay with Calypso (R49 Win64)", AutoSize = true, Enabled = false
+            Text = "Install extension with TexElec Serial (-serialcard), Calypso (-calypsocard), and IEC disk images (-iec)", AutoSize = true, Enabled = false
         };
         private bool changingRelease;
+        private readonly bool preferIec;
         private readonly CheckBox overwrite = new CheckBox { Text = "Overwrite existing installation", AutoSize = true };
         private readonly ProgressBar activity = new ProgressBar
         {
@@ -32,9 +33,10 @@ namespace CommanderX16
         private string overwritePath;
         public string EmulatorId { get; private set; }
 
-        public InstallForm(SettingsStore store)
+        public InstallForm(SettingsStore store, bool preferIec = false)
         {
             this.store = store;
+            this.preferIec = preferIec;
             Text = "Install or update X16Emu";
             Font = new Font("Segoe UI", 10);
             AutoScaleMode = AutoScaleMode.Dpi;
@@ -86,8 +88,8 @@ namespace CommanderX16
                 if (changingRelease) return;
                 var selected = (Release)releases.SelectedItem;
                 string stock = DefaultFolder(selected);
-                if (Same(folderName.Text, stock) || Same(folderName.Text, stock + "-serial-network"))
-                    folderName.Text = stock + (serialOverlay.Checked ? "-serial-network" : "");
+                if (Same(folderName.Text, stock) || Same(folderName.Text, stock + "-iec-network"))
+                    folderName.Text = stock + (serialOverlay.Checked ? "-iec-network" : "");
                 UpdateDestination();
             };
             parent.TextChanged += (sender, args) => UpdateDestination();
@@ -190,11 +192,14 @@ namespace CommanderX16
                 releases.Items.AddRange(available.Cast<object>().ToArray());
                 int index = previous == null ? -1 : Array.FindIndex(available,
                     r => Same(r.Tag, previous.Tag) && Same(r.Asset, previous.Asset));
+                if (index < 0 && preferIec) index = Array.FindIndex(available, SerialNetworkOverlay.Supports);
                 if (index < 0 && Environment.Is64BitOperatingSystem)
                     index = Array.FindIndex(available, r => r.Asset.IndexOf("win64", StringComparison.OrdinalIgnoreCase) >= 0);
                 if (index < 0)
                     index = Array.FindIndex(available, r => r.Asset.IndexOf("win32", StringComparison.OrdinalIgnoreCase) >= 0);
                 releases.SelectedIndex = Math.Max(0, index);
+                if (previous == null && preferIec && SerialNetworkOverlay.Supports(releases.SelectedItem as Release))
+                    serialOverlay.Checked = true;
             }
             catch (Exception error) { failure = "Release check failed. " + error.Message; }
             finally
@@ -239,6 +244,9 @@ namespace CommanderX16
                 writtenExe = result.Exe;
                 if (string.IsNullOrEmpty(writtenExe) || !File.Exists(writtenExe))
                     throw new IOException("The installer did not return a usable emulator executable.");
+                string overlayVersion = SerialNetworkOverlay.Detect(writtenExe);
+                if (withOverlay && overlayVersion != SerialNetworkOverlay.IecDraft)
+                    throw new IOException("The installed emulator did not pass IEC extension verification.");
                 string id = existing?.Id ?? Guid.NewGuid().ToString("N");
                 store.Save(settings =>
                 {
@@ -253,7 +261,7 @@ namespace CommanderX16
                     emulator.Release = selected.Tag;
                     emulator.Asset = selected.Asset;
                     emulator.InstallRoot = path;
-                    emulator.SerialOverlayVersion = withOverlay ? SerialNetworkOverlay.Version : null;
+                    emulator.SerialOverlayVersion = overlayVersion;
                     settings.EnsureHardwareProfiles(emulator);
                 });
                 recorded = true;

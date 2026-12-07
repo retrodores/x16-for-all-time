@@ -75,20 +75,30 @@ namespace CommanderX16
                 DriveRom = rom.Text, Image = image.Text, Writeback = mode.SelectedIndex == 1, Trace = trace.Checked
             };
 
+            string ProfileRom(Profile profile) => OriginalModel() ? profile?.Drive1541Rom : profile?.Drive1541IIRom;
+            var installIec = Button("Install IEC emulator…", () =>
+            {
+                ShowInstall(preferIec: true);
+                BindBuilds(SelectedEmulator?.Id);
+            });
+
             void RefreshDisk()
             {
                 if (updating) return;
-                rom.Text = (OriginalModel() ? Saved()?.Drive1541Rom : Saved()?.Drive1541IIRom) ?? "";
+                string savedRom = ProfileRom(Saved());
+                rom.Text = File.Exists(savedRom) ? savedRom :
+                    store.Data.Profiles.Select(ProfileRom).FirstOrDefault(File.Exists) ?? "";
+                installIec.Visible = Build() == null;
                 summary.Text = $"{model.SelectedItem} · Device {unit.SelectedItem} · {clock.SelectedItem} MHz";
                 if (clock.SelectedIndex == 0) summary.Text += " (tested for reading and writing)";
                 commands.Text = $"In BASIC, wait for the drive to start. Type LOAD\"$\",{unit.SelectedItem} then LIST to see the disk directory.";
                 useNine.Visible = false;
                 map.Text = "";
                 setup.Text = Build() == null
-                    ? "Set up an IEC-capable R49 emulator in Drive settings."
+                    ? "Install the IEC-capable emulator to open a disk."
                     : Saved() == null
                         ? "Choose an emulator profile in Drive settings."
-                        : IecRun.DriveRomProblem(rom.Text, (string)model.SelectedItem) ?? "";
+                        : "";
                 if (setup.Text.Length == 0)
                     setup.Text = image.Text.Length == 0 ? "Choose a D64 disk image." : IecRun.ImageProblem(image.Text) ?? "";
                 launch.Enabled = !startingDisk && setup.Text.Length == 0;
@@ -149,12 +159,12 @@ namespace CommanderX16
                 BindProfiles(profile, Build()?.Id != previousBuild || (preferredProfile != null && preferredProfile != previousProfile));
             }
 
-            var browseRom = Button("Choose drive ROM…", () => Attempt(() =>
+            bool ChooseDriveRom()
             {
                 string id = Saved()?.Id;
                 if (id == null) throw new InvalidOperationException("Choose an IEC emulator profile first.");
-                string path = Browse("Choose a 1541 drive ROM", "Drive ROM (*.rom;*.bin)|*.rom;*.bin|All files (*.*)|*.*", rom.Text);
-                if (path == null) return;
+                string path = Browse($"Choose a 16 KiB {model.SelectedItem} drive ROM", "Drive ROM (*.rom;*.bin)|*.rom;*.bin|All files (*.*)|*.*", rom.Text);
+                if (path == null) return false;
                 string problem = IecRun.DriveRomProblem(path, (string)model.SelectedItem);
                 if (problem != null) throw new InvalidOperationException(problem);
                 store.Save(data =>
@@ -164,18 +174,12 @@ namespace CommanderX16
                     else profile.Drive1541IIRom = path;
                 });
                 BindBuilds();
-            }));
+                return true;
+            }
 
+            var browseRom = Button("Choose drive ROM…", () => Attempt(() => ChooseDriveRom()));
             var advanced = Table();
             advanced.Padding = new Padding(12);
-            var emulatorSetup = new Label { AutoSize = true, Text = "For first-time setup, unpack the Windows IEC build and place the matching stock R49 X16 system rom.bin next to x16emu.exe. The floppy drive uses its own 16 KiB ROM, which you choose below." };
-            AddRow(advanced, emulatorSetup);
-            WrapText(emulatorSetup, advanced);
-            AddRow(advanced, Flow(Button("Get Windows IEC build…", () => Attempt(() =>
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
-                    "https://github.com/oodler577/x16-emulator/actions/runs/47760197797/artifacts/16033677634")
-                    { UseShellExecute = true }))),
-                Button("Register emulator…", () => { EditEmulator(null); BindBuilds(); })));
             AddRow(advanced, Pair("Emulator", builds));
             AddRow(advanced, Pair("Profile", profiles));
             AddRow(advanced, Pair("Drive model", model));
@@ -207,6 +211,7 @@ namespace CommanderX16
             })));
             AddRow(body, Flow(summary, settings));
             AddRow(body, setup);
+            AddRow(body, Flow(installIec));
             AddRow(body, Pair("Disk access", mode));
             var saveHelp = new Label { AutoSize = true, Text = "Close the emulator normally to write your copy." };
             AddRow(body, saveHelp);
@@ -267,13 +272,14 @@ namespace CommanderX16
             launch.Click += async (sender, args) =>
             {
                 if (launching) return;
-                var disk = Disk();
-                var build = Build();
-                var options = Options();
                 startingDisk = launching = true;
                 RefreshDisk();
                 try
                 {
+                    if (IecRun.DriveRomProblem(rom.Text, (string)model.SelectedItem) != null && !ChooseDriveRom()) return;
+                    var disk = Disk();
+                    var build = Build();
+                    var options = Options();
                     var request = disk.Prepare(build, options,
                         NewRunDirectory(RunFoldersRoot, Path.GetFileNameWithoutExtension(disk.Image)));
                     Directory.CreateDirectory(request.WorkingDirectory);

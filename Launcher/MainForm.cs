@@ -1,3 +1,4 @@
+using System.Threading.Tasks;
 using System;
 using System.Drawing;
 using System.Diagnostics;
@@ -21,6 +22,7 @@ namespace CommanderX16
         };
         private readonly ComboBox emulators = Combo(), profiles = ProfileCombo();
         private readonly TextBox preview = new TextBox { Multiline = true, ReadOnly = true, Dock = DockStyle.Fill, WordWrap = false, ScrollBars = ScrollBars.Horizontal };
+        private readonly Button startEmulator = Button("Start emulator");
         private readonly Button run = Button("Run"), copy = Button("Copy PowerShell");
         private readonly Label launchStatus = new Label { AutoSize = true, ForeColor = Navy };
         private readonly Label status = new Label { AutoSize = true, ForeColor = Navy };
@@ -109,12 +111,12 @@ namespace CommanderX16
             AddRow(emulatorBody, emulatorRequired);
             WrapText(emulatorRequired, emulatorBody);
             var selections = Table();
-            var buildActions = Flow(Button("Install or update…", ShowInstall), Button("Register existing…", () => EditEmulator(null)));
+            var buildActions = Flow(Button("Install or update…", () => ShowInstall()), Button("Register existing…", () => EditEmulator(null)));
             buildActions.Dock = DockStyle.None;
             buildActions.Anchor = AnchorStyles.Right;
             buildActions.AutoSizeMode = AutoSizeMode.GrowAndShrink;
             AddRow(selections, buildActions);
-            AddRow(selections, Pair("Emulator", emulators, editBuild, removeBuild));
+            AddRow(selections, Pair("Emulator", emulators, startEmulator, editBuild, removeBuild));
             AddRow(selections, Pair("Executable", emulatorPath, openBuildFolder));
             AddRow(emulatorBody, selections);
 
@@ -127,6 +129,7 @@ namespace CommanderX16
             AddRow(emulatorBody, status);
             WrapText(status, emulatorBody);
 
+            startEmulator.Click += async (sender, args) => await StartSelectedEmulator();
             editBuild.Click += (sender, args) => EditEmulator(SelectedEmulator);
             openBuildFolder.Click += (sender, args) => Attempt(OpenEmulatorFolder);
             removeBuild.Click += (sender, args) => Attempt(RemoveEmulator);
@@ -190,6 +193,7 @@ namespace CommanderX16
         private void UpdateProfileActions()
         {
             var emulator = SelectedEmulator;
+            startEmulator.Enabled = File.Exists(emulator?.Exe);
             emulatorPath.Text = emulator?.Exe ?? "";
             editBuild.Enabled = removeBuild.Enabled = openBuildFolder.Enabled = newProfile.Enabled = emulator != null;
             profiles.Enabled = editProfile.Enabled = duplicateProfile.Enabled = deleteProfile.Enabled = SelectedProfile != null;
@@ -391,9 +395,33 @@ namespace CommanderX16
             status.Text = filesDeleted ? "Emulator files deleted" : "Emulator removed from list";
         }
 
-        private void ShowInstall()
+        private async Task StartSelectedEmulator()
         {
-            using (var dialog = new InstallForm(store))
+            if (launching || SelectedEmulator == null) return;
+            launching = true;
+            startEmulator.Enabled = false;
+            try
+            {
+                var emulator = SelectedEmulator;
+                var options = Profile.CopyOptions(SelectedProfile, emulator);
+                string executable = Path.GetFullPath(emulator.Exe);
+                string folder = Path.GetDirectoryName(executable);
+                var request = new Request
+                {
+                    Action = "Launch", Exe = executable, WorkingDirectory = folder,
+                    Arguments = emulator.UpstreamOptions
+                        ? Launch.OptionArguments(emulator, options, folder, true)
+                        : options.Extra ?? emulator.Extra ?? ""
+                };
+                await StartPreparedProgram(request, message => status.Text = message);
+            }
+            catch (Exception error) { status.Text = error.Message; }
+            finally { launching = false; UpdateProfileActions(); }
+        }
+
+        private void ShowInstall(bool preferIec = false)
+        {
+            using (var dialog = new InstallForm(store, preferIec))
             {
                 if (LauncherDialogs.Show(dialog, this) != DialogResult.OK) return;
                 BindEmulators(dialog.EmulatorId, null);

@@ -44,7 +44,7 @@ function Install-X16Release($Release, [string]$Destination, [bool]$Overwrite, [b
     }
     if ($SerialOverlay -and ($uri.AbsolutePath -cne '/X16Community/x16-emulator/releases/download/r49/x16emu_win64-r49.zip' -or
         $Release.Tag -ne 'r49' -or $Release.Asset -ne 'x16emu_win64-r49.zip' -or ![Environment]::Is64BitOperatingSystem)) {
-        throw 'The Serial/Network overlay requires R49 Win64.'
+        throw 'The IEC and network extension requires R49 Win64.'
     }
     $destinationPath = [IO.Path]::GetFullPath($Destination).TrimEnd('\')
     $parent = [IO.Directory]::GetParent($destinationPath)
@@ -92,19 +92,17 @@ function Install-X16Release($Release, [string]$Destination, [bool]$Overwrite, [b
             throw 'R49 Win32 ZIP lacks libgcc_s_dw2-1.dll. Use R49 Win64 on 64-bit Windows or select a different Win32 build.'
         }
         if ($SerialOverlay) {
-            $step = 'Serial/Network overlay download'
-            Show-Stage "Downloading Serial/Network overlay 0.3.0..."
-            $overlayZip = Join-Path $stage 'serial-network.zip'
-            $overlayFiles = Join-Path $stage 'serial-network'
-            Download-X16File 'https://github.com/oodler577/x16-emulator/releases/download/serial-network-v0.3.0/x16emu-serial-network-windows-x86_64.zip' $overlayZip 120
-            $step = 'Serial/Network overlay verification'
-            Show-Stage "Verifying Serial/Network overlay..."
-            if ((Get-FileHash -LiteralPath $overlayZip -Algorithm SHA256).Hash -ne
-                '774e1d5268139f0780b6d7197cc7676378a28da14c1d5e4ad3c94a5526d40209') {
-                throw 'The Serial/Network ZIP did not match the published checksum.'
+            $step = 'IEC overlay verification'
+            Show-Stage "Verifying the bundled IEC and network extension..."
+            $overlayZip = Join-Path $PSScriptRoot 'R49-IEC-Overlay.zip'
+            $overlayFiles = Join-Path $stage 'overlay'
+            if (!(Test-Path -LiteralPath $overlayZip -PathType Leaf) -or
+                (Get-FileHash -LiteralPath $overlayZip -Algorithm SHA256).Hash -ne
+                '5e1b2b22885ad276d28c93cb21f0ffdd36f9b6ee77b22260542744834111ac17') {
+                throw 'The bundled R49 extension is missing or its checksum did not match. Reinstall X16 For All Time.'
             }
-            $step = 'Serial/Network overlay extraction'
-            Show-Stage "Applying Serial/Network overlay..."
+            $step = 'IEC overlay extraction'
+            Show-Stage "Applying the IEC and network extension..."
             [IO.Compression.ZipFile]::ExtractToDirectory($overlayZip, $overlayFiles)
             if (!(Test-Path -LiteralPath (Join-Path $overlayFiles 'x16emu.exe') -PathType Leaf) -or
                 !(Test-Path -LiteralPath (Join-Path $exes[0].DirectoryName 'rom.bin') -PathType Leaf)) {
@@ -112,10 +110,10 @@ function Install-X16Release($Release, [string]$Destination, [bool]$Overwrite, [b
             }
             $overlayExe = Get-Item -LiteralPath (Join-Path $overlayFiles 'x16emu.exe')
             $baseRom = Join-Path $exes[0].DirectoryName 'rom.bin'
-            if ($overlayExe.Length -ne 1017649 -or
+            if ($overlayExe.Length -ne 1077664 -or
                 (Get-FileHash -LiteralPath $overlayExe.FullName -Algorithm SHA256).Hash -ne
-                'f79d3c11d517cc25b669224d1594ace9cbcfd7d2c7b1efdb0b956dba2431071f') {
-                throw 'The Serial/Network executable did not match the 0.3.0 release.'
+                'c2b3b83a916508044deabb32832e207808b5ac61eefd05beed28c1aba9f9f715') {
+                throw 'The IEC and network executable did not match the supported build.'
             }
             if ((Get-FileHash -LiteralPath $baseRom -Algorithm SHA256).Hash -ne
                 'b81654cc8c87ed96e3ffc7c8e7c312c9f3b7b870c7bb34de61e61eac931b819a') {
