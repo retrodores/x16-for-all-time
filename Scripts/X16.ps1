@@ -172,7 +172,7 @@ try {
         'Download' { Download-X16File $request.Url $request.Destination 120; @{} }
         'SdCardArchive' { Download-X16File $request.Url $request.Destination 300; @{} }
         'List' { @{ Releases = @(Get-X16Releases) } }
-        'Install' { Install-X16Release $request.Release $request.Destination $request.Overwrite ([bool]$request.SerialOverlay) }
+        'Install' { Install-X16Release $request.Release $request.Destination ([bool]$request.Overwrite) ([bool]$request.SerialOverlay) }
         default { throw 'Unknown launcher operation.' }
     }
     $message = $result | ConvertTo-Json -Depth 6 -Compress
