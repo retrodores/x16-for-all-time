@@ -92,7 +92,7 @@ $install | ConvertTo-Json | Set-Content -LiteralPath $requestFile -Encoding UTF8
 if ($LASTEXITCODE -ne 0) { throw (Get-Content -LiteralPath $resultFile -Raw) }
 $installed = (Get-Content -LiteralPath $resultFile -Raw | ConvertFrom-Json).Exe
 $overlay = $assembly.GetType('CommanderX16.SerialNetworkOverlay', $true)
-if ($overlay.GetMethod('Detect').Invoke($null, [object[]]@($installed)) -ne 'IEC draft 1bacc27') {
+if ($overlay.GetMethod('Detect').Invoke($null, [object[]]@($installed.PSObject.BaseObject)) -ne 'IEC draft 1bacc27') {
     throw 'Installer did not install a recognized IEC emulator.'
 }
 
@@ -106,11 +106,11 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 [IO.Compression.ZipFile]::ExtractToDirectory($olderZip, $older)
 Copy-Item -LiteralPath (Join-Path (Split-Path -Parent $installed) 'rom.bin') -Destination $older
 $olderExe = Join-Path $older 'x16emu.exe'
-if ($overlay.GetMethod('Detect').Invoke($null, [object[]]@($olderExe)) -ne '0.3.0') {
+if ($overlay.GetMethod('Detect').Invoke($null, [object[]]@($olderExe.PSObject.BaseObject)) -ne '0.3.0') {
     throw 'The prior network extension is no longer recognized.'
 }
 $check = $assembly.GetType('CommanderX16.EmulatorProcess', $true).GetMethod('CheckIecSupport', 40)
-$requestType.GetField('Exe').SetValue($request, $olderExe)
+$requestType.GetField('Exe').SetValue($request, $olderExe.PSObject.BaseObject)
 $requestType.GetField('Arguments').SetValue($request, '-serialcard -calypsocard')
 $check.Invoke($null, [object[]]@($request))
 foreach ($flag in @('-iec', '-iec-writeback', '-iec-trace')) {
@@ -122,7 +122,7 @@ foreach ($flag in @('-iec', '-iec-writeback', '-iec-trace')) {
         $rejected = $true
     }
     if (!$rejected) { throw "The prior extension was allowed to launch with $flag." }
-    $requestType.GetField('Exe').SetValue($request, $installed)
+    $requestType.GetField('Exe').SetValue($request, $installed.PSObject.BaseObject)
     $check.Invoke($null, [object[]]@($request))
-    $requestType.GetField('Exe').SetValue($request, $olderExe)
+    $requestType.GetField('Exe').SetValue($request, $olderExe.PSObject.BaseObject)
 }
