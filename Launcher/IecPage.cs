@@ -76,11 +76,12 @@ namespace CommanderX16
             };
 
             string ProfileRom(Profile profile) => OriginalModel() ? profile?.Drive1541Rom : profile?.Drive1541IIRom;
-            var installIec = Button("Install IEC emulator…", () =>
+            var installIec = Button("Install IEC emulator…");
+            installIec.Click += (sender, args) =>
             {
                 ShowInstall(preferIec: true);
                 BindBuilds(SelectedEmulator?.Id);
-            });
+            };
 
             void RefreshDisk()
             {
