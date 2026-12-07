@@ -1,0 +1,38 @@
+name: IEC launcher draft
+
+on:
+  push:
+    branches: [iec-launcher-draft]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: microsoft/setup-msbuild@6fb02220983dee41ce7ae257b6f4d8f9bf5ed4ce
+      - name: Build and verify IEC draft upgrade
+        shell: powershell
+        run: |
+          .\Build.ps1
+          $previous = Join-Path $env:RUNNER_TEMP '1.0.12-release.exe'
+          $destination = Join-Path $env:RUNNER_TEMP 'X16 For All Time IEC'
+          Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/retrodores/x16-for-all-time/releases/download/v1.0.12/X16ForAllTime-1.0.12-Setup.exe' -OutFile $previous
+          function Install($file, $options) {
+            $process = Start-Process -FilePath $file -ArgumentList (@('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART') + $options) -Wait -PassThru
+            if ($process.ExitCode -ne 0) { throw "Installer exited with code $($process.ExitCode)." }
+          }
+          Install $previous @(('/DIR="' + $destination + '"'))
+          Install (Join-Path $PWD 'dist\X16ForAllTime-1.0.12-Setup.exe') @()
+          .\Scripts\TestIecLauncher.ps1 (Join-Path $destination 'X16ForAllTime.exe')
+          Copy-Item 'dist\X16ForAllTime-1.0.12-Setup.exe' 'dist\X16ForAllTime-1.0.12-IEC-Draft-Setup.exe'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: X16ForAllTime-IEC-Draft
+          path: dist/X16ForAllTime-1.0.12-IEC-Draft-Setup.exe
+          if-no-files-found: error

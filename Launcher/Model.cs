@@ -294,7 +294,8 @@ namespace CommanderX16
         [DataMember] public string InstallRoot;
         [DataMember(EmitDefaultValue = false)] public string SerialOverlayVersion;
         public bool SupportsSerialCard => SerialNetworkOverlay.IsKnownVersion(SerialOverlayVersion);
-        public bool SupportsCalypsoCard => SerialOverlayVersion == SerialNetworkOverlay.Version;
+        public bool SupportsCalypsoCard => SerialNetworkOverlay.SupportsCalypso(SerialOverlayVersion);
+        public bool SupportsIec => SerialOverlayVersion == SerialNetworkOverlay.IecDraft;
         [DataMember] public bool UpstreamOptions;
         [DataMember] public string Extra;
         [DataMember] public string DefaultRom;
@@ -319,6 +320,8 @@ namespace CommanderX16
         [DataMember] public string Rom;
         [DataMember] public string SdCard;
         [DataMember] public string FsRoot;
+        [DataMember(EmitDefaultValue = false)] public string Drive1541Rom;
+        [DataMember(EmitDefaultValue = false)] public string Drive1541IIRom;
         [DataMember] public string Extra;
         [DataMember] public string Gif;
         [DataMember(Name = "SerialCard", EmitDefaultValue = false)] private bool legacySerialCard;
@@ -525,6 +528,8 @@ namespace CommanderX16
                 profile.Rom = UpdatePath(profile.Rom);
                 profile.SdCard = UpdatePath(profile.SdCard);
                 profile.FsRoot = UpdatePath(profile.FsRoot);
+                profile.Drive1541Rom = UpdatePath(profile.Drive1541Rom);
+                profile.Drive1541IIRom = UpdatePath(profile.Drive1541IIRom);
                 profile.Gif = UpdatePath(profile.Gif);
                 profile.Extra = UpdateArguments(profile.Extra);
             }
@@ -721,7 +726,7 @@ namespace CommanderX16
             return arguments;
         }
 
-        private static readonly Regex ArgumentTokens = new Regex(
+        internal static readonly Regex ArgumentTokens = new Regex(
             @"(?:[^\s""]|""(?:\\.|[^""])*"")+", RegexOptions.CultureInvariant);
 
         public static Profile WithGifOverride(Profile source, Emulator emulator, string output)

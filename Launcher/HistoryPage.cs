@@ -22,6 +22,7 @@ namespace CommanderX16
         [DataMember(EmitDefaultValue = false)] public bool GopherTraceAtGetTiming;
         [DataMember(EmitDefaultValue = false)] public string GopherTranscript;
         [DataMember] public string Path;
+        [DataMember(EmitDefaultValue = false)] public IecRun Iec;
         [DataMember] public Request Command;
         [DataMember] public Emulator Emulator;
         [DataMember] public Profile Options;
@@ -44,7 +45,7 @@ namespace CommanderX16
             Started.Ticks / TimeSpan.TicksPerMillisecond == other.Started.Ticks / TimeSpan.TicksPerMillisecond &&
             Path == other.Path && Name == other.Name && Command?.Arguments == other.Command?.Arguments;
 
-        public string Source => NetworkCard != null ? "Servers · " + NetworkCard : CatalogId != null ? "X16 Files" : KitPath != null ? "SD Card Kit" : "Local";
+        public string Source => Iec != null ? "IEC" : NetworkCard != null ? "Servers · " + NetworkCard : CatalogId != null ? "X16 Files" : KitPath != null ? "SD Card Kit" : "Local";
         public bool CanDownload => CatalogId != null || KitPath != null;
 
         public RunHistoryEntry WithSettings(Emulator emulator, Profile options)
@@ -111,6 +112,12 @@ namespace CommanderX16
             var replay = menu.Items.Add("Run again", null, async (sender, args) => await ReplayHistory(SelectedHistory));
             var runAnother = menu.Items.Add("Run another program from this folder…", null,
                 async (sender, args) => await RunAnotherFromHistory(SelectedHistory));
+            var mountDisk = menu.Items.Add("Mount saved copy", null, async (sender, args) =>
+            {
+                var entry = SelectedHistory;
+                string copy = SavedIecCopy(entry);
+                if (copy != null) await ReplayIec(entry, copy);
+            });
             var openRun = menu.Items.Add("Open run folder", null, (sender, args) =>
                 Attempt(() => OpenRunDirectory(SelectedHistory.EffectiveCommand.WorkingDirectory)));
             var openTranscript = menu.Items.Add("Open server transcript", null, (sender, args) =>
@@ -125,7 +132,9 @@ namespace CommanderX16
                 var entry = SelectedHistory;
                 args.Cancel = entry == null;
                 replay.Enabled = replayHistory.Enabled;
-                runAnother.Enabled = !launching && Directory.Exists(entry?.EffectiveCommand?.WorkingDirectory);
+                mountDisk.Visible = entry?.Iec != null;
+                mountDisk.Enabled = !launching && SavedIecCopy(entry) != null;
+                runAnother.Enabled = entry?.Iec == null && !launching && Directory.Exists(entry?.EffectiveCommand?.WorkingDirectory);
                 openRun.Enabled = Directory.Exists(entry?.EffectiveCommand?.WorkingDirectory);
                 copyCommand.Enabled = !string.IsNullOrWhiteSpace(entry?.EffectiveCommand?.Exe);
                 openTranscript.Visible = File.Exists(entry?.GopherTranscript);
@@ -292,6 +301,11 @@ namespace CommanderX16
         private async Task ReplayHistory(RunHistoryEntry entry)
         {
             if (launching || entry?.Emulator == null || entry.Options == null) return;
+            if (entry.Iec != null)
+            {
+                await ReplayIec(entry);
+                return;
+            }
             var replay = entry.Copy();
             if (entry.RestoredPath != null && (File.Exists(entry.RestoredPath) ||
                 !File.Exists(entry.Path) && Directory.Exists(Path.GetDirectoryName(entry.RestoredPath))))

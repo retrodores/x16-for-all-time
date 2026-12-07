@@ -7,11 +7,14 @@ namespace CommanderX16
     internal static class SerialNetworkOverlay
     {
         public const string Version = "0.3.0";
+        public const string IecDraft = "IEC draft 1bacc27";
         private const string SerialOnlyVersion = "0.2.1";
         private const string PreviousVersion = "0.2.0";
         private const string R49RomHash = "b81654cc8c87ed96e3ffc7c8e7c312c9f3b7b870c7bb34de61e61eac931b819a";
 
-        public static bool IsKnownVersion(string version) => version == Version || version == SerialOnlyVersion || version == PreviousVersion;
+        public static bool IsKnownVersion(string version) => SupportsCalypso(version) || version == SerialOnlyVersion || version == PreviousVersion;
+
+        public static bool SupportsCalypso(string version) => version == Version || version == IecDraft;
 
         public static bool Supports(Release release) => Environment.Is64BitOperatingSystem &&
             MainForm.Same(release?.Tag, "r49") && MainForm.Same(release?.Asset, "x16emu_win64-r49.zip");
@@ -37,6 +40,10 @@ namespace CommanderX16
                     case 1094580:
                         version = PreviousVersion;
                         executableHash = "13e02042ddf8a2989872ec3230c3897f85028e2b9e40e6307d1de6b8ceb1ce65";
+                        break;
+                    case 1077664:
+                        version = IecDraft;
+                        executableHash = "c2b3b83a916508044deabb32832e207808b5ac61eefd05beed28c1aba9f9f715";
                         break;
                     default:
                         return null;

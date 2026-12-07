@@ -80,8 +80,9 @@ namespace CommanderX16
             var catalogPage = new TabPage("X16 Files") { Padding = new Padding(12) };
             var kitPage = new TabPage("SD Card Kit") { Padding = new Padding(12) };
             var historyPage = new TabPage("History") { Padding = new Padding(12) };
+            var iecPage = new TabPage("IEC") { Padding = new Padding(12) };
             var serversPage = new TabPage("Servers") { Padding = new Padding(12) };
-            pages.TabPages.AddRange(new[] { start, catalogPage, kitPage, emulatorPage, historyPage, serversPage });
+            pages.TabPages.AddRange(new[] { start, catalogPage, kitPage, emulatorPage, historyPage, iecPage, serversPage });
             pages.Selecting += (sender, args) => args.Cancel = args.TabPage?.Enabled == false;
             pages.DrawItem += (sender, args) =>
             {
@@ -100,6 +101,7 @@ namespace CommanderX16
             BuildCatalogPage(catalogPage, pages, start);
             BuildKitPage(kitPage, pages, start);
             BuildHistoryPage(historyPage);
+            BuildIecPage(iecPage);
             BuildServersPage(serversPage);
 
             var emulatorBody = Table();
@@ -214,6 +216,8 @@ namespace CommanderX16
                 saved.Id = id;
                 saved.EmulatorId = emulator.Id;
                 saved.Name = dialog.EntryName;
+                saved.Drive1541Rom = source?.Drive1541Rom;
+                saved.Drive1541IIRom = source?.Drive1541IIRom;
                 store.Save(data =>
                 {
                     int index = data.Profiles.FindIndex(profile => profile.Id == id);
