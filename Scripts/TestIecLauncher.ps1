@@ -29,15 +29,14 @@ $map = $describe.Invoke($disk, [object[]]@('-fsroot "C:\disk images"'))
 if ($map -match 'HostFS') { throw 'Implicit HostFS did not yield to IEC.' }
 
 $storeType = $assembly.GetType('CommanderX16.SettingsStore', $true)
-$store = [Activator]::CreateInstance($storeType, [object[]]@((Join-Path $env:RUNNER_TEMP 'iec-settings')))
+$state = Join-Path $env:RUNNER_TEMP 'iec-settings'
+$store = $storeType.GetConstructor([type[]] @([string])).Invoke([object[]] @([string] $state))
 $form = $null
 try {
-    $form = [Activator]::CreateInstance($assembly.GetType('CommanderX16.MainForm', $true), [object[]]@($store))
-    $tabs = $form.Controls.Find('LauncherTabs', $true)
-    if ($tabs.Count -eq 0) {
-        $tabs = @($form.GetType().GetField('pages', 36).GetValue($form))
-    }
-    $names = @($tabs[0].TabPages | ForEach-Object Text)
+    $formType = $assembly.GetType('CommanderX16.MainForm', $true)
+    $form = $formType.GetConstructor([type[]] @($storeType)).Invoke([object[]] @($store))
+    $tabs = $formType.GetField('pages', 36).GetValue($form)
+    $names = @($tabs.TabPages | ForEach-Object Text)
     if (($names[-3..-1] -join ',') -ne 'History,IEC,Servers') { throw "Unexpected tab order. $names" }
 } finally {
     if ($form) { $form.Dispose() }
