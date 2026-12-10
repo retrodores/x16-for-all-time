@@ -163,7 +163,7 @@ try {
     if (!(Wait-Acceptance { $launchStatus.Text -eq 'Emulator launched' } 15)) {
         throw "Start emulator failed. $($launchStatus.Text)"
     }
-    Get-Process x16emu -ErrorAction SilentlyContinue | Stop-Process
+    Get-Process x16emu -ErrorAction SilentlyContinue | Stop-Process -ErrorAction SilentlyContinue
     $page = $tabs.TabPages | Where-Object Text -eq 'Servers'
     $tabs.SelectedTab = $page
     $access = $page.Controls.Find('GopherAccessMethod', $true)[0]
@@ -190,10 +190,13 @@ try {
         }
     }
 } finally {
-    Get-Process x16emu -ErrorAction SilentlyContinue | Stop-Process
+    Get-Process x16emu -ErrorAction SilentlyContinue | Stop-Process -ErrorAction SilentlyContinue
     $acceptanceForm.Close()
     $acceptanceForm.Dispose()
     $acceptanceStore.Dispose()
 }
 
 if ($guestExit -ne 0) { throw 'Windows IEC guest acceptance failed.' }
+
+Write-Host "Windows acceptance completed."
+exit 0

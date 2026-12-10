@@ -29,11 +29,11 @@ jobs:
           }
           Install $previous @(('/DIR="' + $destination + '"'))
           Install (Join-Path $PWD 'dist\X16ForAllTime-1.0.13-Setup.exe') @()
-          .\Scripts\TestIecLauncher.ps1 (Join-Path $destination 'X16ForAllTime.exe')
           $version = (Get-Item (Join-Path $destination 'X16ForAllTime.exe')).VersionInfo.FileVersion
           if ($version -ne '1.0.13.0') { throw "Unexpected installed version $version." }
           Write-Host "Verified installed version $version."
-          exit 0
+          & powershell.exe -NoProfile -NonInteractive -File .\Scripts\TestIecLauncher.ps1 (Join-Path $destination 'X16ForAllTime.exe')
+          if ($LASTEXITCODE -ne 0) { throw "The Windows acceptance process exited with code $LASTEXITCODE." }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: X16ForAllTime-Windows-Setup
