@@ -172,7 +172,9 @@ try {
     $targets = $page.Controls.Find('GopherRunTarget', $true)[0]
     $targets.SelectedItem = $targets.Items | Where-Object { [string]$_ -eq 'Compare TexElec and Calypso' }
     $button = $page.Controls.Find('GopherRun', $true)[0]
-    if (!$button.CanSelect -or $button.Text -ne 'Compare cards (2 runs)') { throw 'Cannot start both portable probes.' }
+    if (!(Wait-Acceptance { $button.CanSelect -and $button.Text -eq 'Start listener and compare (2 runs)' } 5)) {
+        throw "Cannot start both portable probes. Status: $($page.Controls.Find('GopherStatus', $true)[0].Text). Action: $($button.Text)."
+    }
     $button.PerformClick()
     $results = $page.Controls.Find('GopherGuestResults', $true)[0]
     if (!(Wait-Acceptance { $button.Enabled -and $results.Text } 65)) { throw 'Loopback probes timed out.' }
