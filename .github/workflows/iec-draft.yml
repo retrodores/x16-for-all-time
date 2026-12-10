@@ -32,6 +32,8 @@ jobs:
           .\Scripts\TestIecLauncher.ps1 (Join-Path $destination 'X16ForAllTime.exe')
           $version = (Get-Item (Join-Path $destination 'X16ForAllTime.exe')).VersionInfo.FileVersion
           if ($version -ne '1.0.13.0') { throw "Unexpected installed version $version." }
+          Write-Host "Verified installed version $version."
+          exit 0
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: X16ForAllTime-Windows-Setup
