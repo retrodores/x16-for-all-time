@@ -126,3 +126,69 @@ foreach ($flag in @('-iec', '-iec-writeback', '-iec-trace')) {
     $check.Invoke($null, [object[]]@($request))
     $requestType.GetField('Exe').SetValue($request, $olderExe.PSObject.BaseObject)
 }
+
+$acceptance = Join-Path $env:RUNNER_TEMP 'iec-acceptance'
+$null = New-Item -ItemType Directory -Path $acceptance -Force
+@{
+    Format = 1
+    Emulators = @(
+        @{ Id = 'current'; Name = 'R49 IEC'; Exe = $installed; UpstreamOptions = $true },
+        @{ Id = 'older'; Name = 'R49 0.3.0'; Exe = $olderExe; UpstreamOptions = $true }
+    )
+    RunFoldersRoot = $acceptance
+} | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $acceptance 'settings.json') -Encoding ASCII
+$acceptanceStore = $storeType.GetConstructor([type[]] @([string])).Invoke([object[]] @($acceptance.PSObject.BaseObject))
+$acceptanceForm = $formType.GetConstructor([type[]] @($storeType)).Invoke([object[]] @($acceptanceStore))
+function Wait-Acceptance([scriptblock]$condition, [int]$seconds) {
+    $deadline = [DateTime]::UtcNow.AddSeconds($seconds)
+    do {
+        [Windows.Forms.Application]::DoEvents()
+        if (& $condition) { return $true }
+        Start-Sleep -Milliseconds 100
+    } while ([DateTime]::UtcNow -lt $deadline)
+    return $false
+}
+$env:SDL_AUDIODRIVER = 'dummy'
+try {
+    $acceptanceForm.Show()
+    $tabs = $formType.GetField('pages', 36).GetValue($acceptanceForm)
+    $tabs.SelectedTab = $tabs.TabPages | Where-Object Text -eq 'Emulators'
+    $start = $formType.GetField('startEmulator', 36).GetValue($acceptanceForm)
+    $launchStatus = $formType.GetField('status', 36).GetValue($acceptanceForm)
+    $start.PerformClick()
+    if (!(Wait-Acceptance { $launchStatus.Text -eq 'Emulator launched' } 15)) {
+        throw "Start emulator failed. $($launchStatus.Text)"
+    }
+    Get-Process x16emu -ErrorAction SilentlyContinue | Stop-Process
+    $page = $tabs.TabPages | Where-Object Text -eq 'Servers'
+    $tabs.SelectedTab = $page
+    $access = $page.Controls.Find('GopherAccessMethod', $true)[0]
+    $access.SelectedItem = 'Portable sockets'
+    $page.Controls.Find('GopherDiagnostic', $true)[0].SelectedItem = 'SPROBE.PRG'
+    $targets = $page.Controls.Find('GopherRunTarget', $true)[0]
+    $targets.SelectedItem = $targets.Items | Where-Object { [string]$_ -eq 'Compare TexElec and Calypso' }
+    $button = $page.Controls.Find('GopherRun', $true)[0]
+    if (!$button.CanSelect -or $button.Text -ne 'Compare cards (2 runs)') { throw 'Cannot start both portable probes.' }
+    $button.PerformClick()
+    $results = $page.Controls.Find('GopherGuestResults', $true)[0]
+    if (!(Wait-Acceptance { $button.Enabled -and $results.Text } 65)) { throw 'Loopback probes timed out.' }
+    Write-Host $results.Text
+    $logs = @(Get-ChildItem -LiteralPath $acceptance -Filter 'GOPHER.LOG' -Recurse)
+    if ($logs.Count -ne 2) { throw 'Two independent guest journals were expected.' }
+    foreach ($backend in @('TEXELEC', 'CALYPSO')) {
+        $journal = $logs | ForEach-Object { Get-Content -LiteralPath $_.FullName -Raw } |
+            Where-Object { $_ -like "*ACTIVE BACKEND $backend INIT STATUS 0*" }
+        Write-Host $journal
+        if ($journal -notlike '*FIXTURE bytes=4867 checksum=33302*' -or $journal -notlike '*RECONNECT PASS*') {
+            throw "Portable sockets loopback failed for $backend."
+        }
+    }
+} finally {
+    Get-Process x16emu -ErrorAction SilentlyContinue | Stop-Process
+    $acceptanceForm.Close()
+    $acceptanceForm.Dispose()
+    $acceptanceStore.Dispose()
+}
+
+python "$PSScriptRoot\TestIecGuest.py" $installed $acceptance
+if ($LASTEXITCODE -ne 0) { throw 'Windows IEC guest acceptance failed.' }

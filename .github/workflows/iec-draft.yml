@@ -2,7 +2,7 @@ name: IEC launcher draft
 
 on:
   push:
-    branches: [iec-launcher-draft]
+    branches: [iec-launcher-draft, iec-windows-validation]
   workflow_dispatch:
 
 permissions:
