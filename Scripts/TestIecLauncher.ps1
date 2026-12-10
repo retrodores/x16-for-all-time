@@ -135,8 +135,12 @@ $null = New-Item -ItemType Directory -Path $acceptance -Force
         @{ Id = 'current'; Name = 'R49 IEC'; Exe = $installed; UpstreamOptions = $true },
         @{ Id = 'older'; Name = 'R49 0.3.0'; Exe = $olderExe; UpstreamOptions = $true }
     )
+    Profiles = @()
+    Programs = @()
     RunFoldersRoot = $acceptance
 } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $acceptance 'settings.json') -Encoding ASCII
+python "$PSScriptRoot\TestIecGuest.py" $installed $acceptance
+$guestExit = $LASTEXITCODE
 $acceptanceStore = $storeType.GetConstructor([type[]] @([string])).Invoke([object[]] @($acceptance.PSObject.BaseObject))
 $acceptanceForm = $formType.GetConstructor([type[]] @($storeType)).Invoke([object[]] @($acceptanceStore))
 function Wait-Acceptance([scriptblock]$condition, [int]$seconds) {
@@ -190,5 +194,4 @@ try {
     $acceptanceStore.Dispose()
 }
 
-python "$PSScriptRoot\TestIecGuest.py" $installed $acceptance
-if ($LASTEXITCODE -ne 0) { throw 'Windows IEC guest acceptance failed.' }
+if ($guestExit -ne 0) { throw 'Windows IEC guest acceptance failed.' }
