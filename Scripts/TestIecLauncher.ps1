@@ -152,6 +152,14 @@ function Wait-Acceptance([scriptblock]$condition, [int]$seconds) {
     } while ([DateTime]::UtcNow -lt $deadline)
     return $false
 }
+function Close-AcceptanceEmulators {
+    foreach ($process in @(Get-Process x16emu -ErrorAction SilentlyContinue)) {
+        if ($process.HasExited) { continue }
+        if ($process.CloseMainWindow() -and (Wait-Acceptance { $process.HasExited } 6)) { continue }
+        if (!$process.HasExited) { Stop-Process -Id $process.Id -ErrorAction SilentlyContinue }
+    }
+    [Windows.Forms.Application]::DoEvents()
+}
 $env:SDL_AUDIODRIVER = 'dummy'
 try {
     $acceptanceForm.Show()
@@ -163,7 +171,7 @@ try {
     if (!(Wait-Acceptance { $launchStatus.Text -eq 'Emulator launched' } 15)) {
         throw "Start emulator failed. $($launchStatus.Text)"
     }
-    Get-Process x16emu -ErrorAction SilentlyContinue | Stop-Process -ErrorAction SilentlyContinue
+    Close-AcceptanceEmulators
     $page = $tabs.TabPages | Where-Object Text -eq 'Servers'
     $tabs.SelectedTab = $page
     $access = $page.Controls.Find('GopherAccessMethod', $true)[0]
@@ -190,7 +198,8 @@ try {
         }
     }
 } finally {
-    Get-Process x16emu -ErrorAction SilentlyContinue | Stop-Process -ErrorAction SilentlyContinue
+    Close-AcceptanceEmulators
+    Write-Host 'Closed test emulator processes.'
     $acceptanceForm.Close()
     $acceptanceForm.Dispose()
     $acceptanceStore.Dispose()
