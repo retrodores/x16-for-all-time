@@ -1,8 +1,8 @@
-name: IEC launcher draft
+name: Build and verify X16 For All Time 1.0.13
 
 on:
   push:
-    branches: [iec-launcher-draft, iec-windows-validation]
+    branches: [release-publish-1.0.13]
   workflow_dispatch:
 
 permissions:
@@ -28,11 +28,46 @@ jobs:
             if ($process.ExitCode -ne 0) { throw "Installer exited with code $($process.ExitCode)." }
           }
           Install $previous @(('/DIR="' + $destination + '"'))
-          Install (Join-Path $PWD 'dist\X16ForAllTime-1.0.12-Setup.exe') @()
+          Install (Join-Path $PWD 'dist\X16ForAllTime-1.0.13-Setup.exe') @()
           .\Scripts\TestIecLauncher.ps1 (Join-Path $destination 'X16ForAllTime.exe')
-          Copy-Item 'dist\X16ForAllTime-1.0.12-Setup.exe' 'dist\X16ForAllTime-1.0.12-IEC-Draft-Setup.exe'
+          $version = (Get-Item (Join-Path $destination 'X16ForAllTime.exe')).VersionInfo.FileVersion
+          if ($version -ne '1.0.13.0') { throw "Unexpected installed version $version." }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: X16ForAllTime-IEC-Draft
-          path: dist/X16ForAllTime-1.0.12-IEC-Draft-Setup.exe
+          name: X16ForAllTime-Windows-Setup
+          path: |
+            dist/X16ForAllTime-1.0.13-Setup.exe
+            Launcher/bin/Release/R49-IEC-Overlay.zip
           if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/release-publish-1.0.13'
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: X16ForAllTime-Windows-Setup
+          path: release-files
+      - name: Publish and verify release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir release
+          cp release-files/dist/X16ForAllTime-1.0.13-Setup.exe release/
+          cp release-files/Launcher/bin/Release/R49-IEC-Overlay.zip release/
+          cd release
+          sha256sum X16ForAllTime-1.0.13-Setup.exe R49-IEC-Overlay.zip > SHA256SUMS.txt
+          gh release create v1.0.13 ./* --target "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY" --latest \
+            --title 'X16 For All Time 1.0.13' --notes-file ../.github/release-notes-1.0.13.md
+          gh release view v1.0.13 --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease |
+            jq -e '.isDraft == false and .isPrerelease == false'
+          verified=$(mktemp -d)
+          gh release download v1.0.13 --repo "$GITHUB_REPOSITORY" --dir "$verified"
+          (cd "$verified" && sha256sum --check SHA256SUMS.txt)

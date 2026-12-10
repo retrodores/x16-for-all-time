@@ -73,11 +73,11 @@ The Gopher diagnostic kit pairs the PRGs, the x16net library, and fixture v1. Re
 
 To copy the paired PRGs and library onto an SD card, open **Bundled programs…** from **Servers** or **SD Card Kit**. When a LAN listener is running, export from **Servers** to write the listener's endpoint to the copy's `FIXTURE.CFG`. [Diagnostic instructions](DiagnosticKits/Gopher/START-HERE.md)
 
-### IEC draft
+### IEC disk drive
 
 In **Emulators → Install or update**, choose R49 Win64 and check the extension box
 for TexElec Serial, Calypso, and IEC disk images. The installer combines stock R49
-with the verified [Windows IEC draft](https://github.com/oodler577/x16-emulator/actions/runs/47760197797/artifacts/16033677634).
+with the verified [Windows IEC extension](https://github.com/retrodores/x16-for-all-time/releases/download/v1.0.13/R49-IEC-Overlay.zip).
 Choose **Start emulator** to boot directly into BASIC.
 
 On **IEC disk drive**, choose a standard 35- or 40-track D64. The launcher selects
