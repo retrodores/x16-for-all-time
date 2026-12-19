@@ -6,8 +6,10 @@ namespace CommanderX16
 {
     internal static class SerialNetworkOverlay
     {
-        public const string Version = "0.5.0";
-        public const string MeatloafNetworkVersion = "0.6.0-preview.1";
+        public const string Version = MeatloafNetworkVersion;
+        private const string IecVersion = "0.5.0";
+        public const string MeatloafNetworkVersion = "0.6.0-preview.2";
+        private const string MeatloafPreview1 = "0.6.0-preview.1";
         private const string MultiSocketVersion = "0.4.0";
         private const string CalypsoVersion = "0.3.0";
         private const string CalypsoPatchVersion = "0.3.1";
@@ -17,9 +19,9 @@ namespace CommanderX16
 
         public static bool IsKnownVersion(string version) => SupportsCalypso(version) || version == SerialOnlyVersion || version == PreviousVersion;
 
-        public static bool SupportsIec(string version) => version == Version || version == MeatloafNetworkVersion;
+        public static bool SupportsIec(string version) => version == IecVersion || SupportsMeatloafNetwork(version);
 
-        public static bool SupportsMeatloafNetwork(string version) => version == MeatloafNetworkVersion;
+        public static bool SupportsMeatloafNetwork(string version) => version == MeatloafNetworkVersion || version == MeatloafPreview1;
 
         public static bool SupportsCalypso(string version) => SupportsIec(version) || version == MultiSocketVersion || version == CalypsoVersion || version == CalypsoPatchVersion;
 
@@ -36,8 +38,18 @@ namespace CommanderX16
                 string executableHash;
                 switch (exe.Length)
                 {
+                    case 3563389:
+                        // Preview builds have identical sizes but different executable hashes.
+                        version = MeatloafNetworkVersion;
+                        executableHash = "0ee01a894382195c867e5d1b1c6e6943405d06aa43987f81e02002a31ec55087";
+                        if (!Matches(executable, executableHash))
+                        {
+                            version = MeatloafPreview1;
+                            executableHash = "8397b79e057a281ec6ee4523f7b8b7e1869920a01d0493047795349ed2445694";
+                        }
+                        break;
                     case 3547344:
-                        version = Version;
+                        version = IecVersion;
                         executableHash = "384f9f86965edecb26fe2ff0566a9aadc6f751a74a50aeede918419bcc190f1a";
                         break;
                     case 1028262:

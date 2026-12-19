@@ -1,0 +1,24 @@
+# Meatloaf preview for X16 For All Time
+
+This experimental Windows installer upgrades the launcher in place. Existing
+emulator installations and saved settings are retained. Select Install or
+update X16Emu, R49 Win64, and the Meatloaf / SRQ preview overlay to install
+the separately verified 0.6.0-preview.2 emulator in a distinct folder by
+default. The stable overlay and original firmware remain separate.
+
+- Emu only and normal program launch share the same validated settings.
+- The IEC tab enables native Meatloaf on newly configured compatible
+  profiles, keeps unavailable fields visible and disabled, and provides a
+  full-width URL or ML: short-code field. Device ownership is validated.
+- Optional IEC network device 16, connected TCP/basic Telnet/UDP and SRQ.
+- X16 terminal preset starts bundled PTERM-X16.PRG; it does not discard the
+  selected startup directory. It is an X16-native application, not the C64
+  PTERM binary.
+- Actual ESP32 firmware is not an integrated emulator backend. A separate
+  Linux firmware boot and GPIO probe is documented in the overlay.
+  The firmware image and 1571 burst controls remain unavailable.
+
+Use with trusted programs. Native Meatloaf read-only protects file and HTTP
+writes only, not socket sends. No ROM or original firmware is bundled.
+
+[Emulator preview](https://github.com/oodler577/x16-emulator/releases/tag/serial-network-v0.6.0-preview.2).

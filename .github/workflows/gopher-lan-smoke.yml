@@ -3,6 +3,7 @@ name: Verify Gopher LAN and diagnostic kit
 on:
   push:
     branches: [fix-gopher-lan-interface, calypso-overlay-draft, calypso-portable-gopher-integration, gopher-run-target, three-x16net-gophers, windows-gopher-release, launch-settings-usability, meatloaf-shortcodes-srq, gopher-diagnostic-parity]
+    tags: [v1.0.18-preview.*]
   workflow_dispatch:
 
 permissions:
@@ -154,23 +155,24 @@ jobs:
           $store = [Activator]::CreateInstance($storeType, [object[]] @([string] $state))
           $data = $storeType.GetProperty('Data').GetValue($store)
           $emulator = $data.GetType().GetField('Emulators').GetValue($data)[0]
-          if ($emulator.GetType().GetField('SerialOverlayVersion').GetValue($emulator) -ne '0.5.0') {
+          if ($emulator.GetType().GetField('SerialOverlayVersion').GetValue($emulator) -ne '0.6.0-preview.2') {
             throw 'The existing R49 overlay registration was not loaded.'
           }
           $emulatorType = $emulator.GetType()
           if (!$emulatorType.GetProperty('SupportsCalypsoCard').GetValue($emulator) -or
               !$emulatorType.GetProperty('SupportsSerialCard').GetValue($emulator) -or
-              !$emulatorType.GetProperty('SupportsIec').GetValue($emulator)) {
+              !$emulatorType.GetProperty('SupportsIec').GetValue($emulator) -or
+              !$emulatorType.GetProperty('SupportsMeatloafNetwork').GetValue($emulator)) {
             throw 'The installed overlay did not expose both card and IEC options.'
           }
-          foreach ($legacy in @('0.3.0','0.3.1','0.4.0')) {
+          foreach ($legacy in @('0.3.0','0.3.1','0.4.0','0.5.0')) {
             $emulatorType.GetField('SerialOverlayVersion').SetValue($emulator,$legacy)
             if (!$emulatorType.GetProperty('SupportsCalypsoCard').GetValue($emulator) -or
                 !$emulatorType.GetProperty('SupportsSerialCard').GetValue($emulator)) {
               throw "Legacy overlay $legacy lost network card support."
             }
           }
-          $emulatorType.GetField('SerialOverlayVersion').SetValue($emulator,'0.5.0')
+          $emulatorType.GetField('SerialOverlayVersion').SetValue($emulator,'0.6.0-preview.2')
           $profileType = $assembly.GetType('CommanderX16.Profile', $true)
           $profile = [Activator]::CreateInstance($profileType)
           $arguments = $assembly.GetType('CommanderX16.Launch', $true).GetMethod('OptionArguments')
@@ -215,7 +217,17 @@ jobs:
             $rejected=$true
           }
           if(!$rejected){throw 'HostFS conflict was not rejected.'}
-          Write-Host 'Verified overlay 0.5.0, all four card selections, legacy overlay capability and custom card arguments.'
+          $profileType.GetField('MeatloafDevice').SetValue($profile,'10')
+          $profileType.GetField('MeatloafNetwork').SetValue($profile,$true)
+          $profileType.GetField('IecSrq').SetValue($profile,$true)
+          $profileType.GetField('MeatloafUrl').SetValue($profile,'ML:X16FILES')
+          $command = $arguments.Invoke($null,[object[]] @($emulator,$profile,$null,$false))
+          if($command -notmatch '-meatloaf-network' -or $command -notmatch '-iec-srq' -or
+              $command -notmatch '-meatloaf-url ML:X16FILES' -or
+              !(Test-Path (Join-Path (Split-Path $emu) 'meatloaf\PTERM-X16.PRG') -PathType Leaf)) {
+            throw "Preview package missing the new command flags or X16 terminal."
+          }
+          Write-Host 'Verified overlay 0.6.0-preview.2, all four card selections, legacy overlay capability and custom card arguments.'
           & .\Scripts\WindowsGopher\RunEmu.ps1 -Assembly $assembly -Emulator $emulator -State (Join-Path $env:RUNNER_TEMP 'run-emu-verification')
           Get-FileHash $setup
           $form = [Activator]::CreateInstance($formType, [object[]] @($store))
@@ -705,3 +717,29 @@ jobs:
           name: X16ForAllTime-Windows-Setup
           path: dist/X16ForAllTime-1.0.18-Setup.exe
           if-no-files-found: error
+
+  publish-preview:
+    name: Publish tested Meatloaf launcher preview
+    if: startsWith(github.ref, 'refs/tags/v1.0.18-preview.')
+    needs: [windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: X16ForAllTime-Windows-Setup
+          path: release-assets
+      - name: Publish preview and checksums
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          (cd release-assets && sha256sum X16ForAllTime-1.0.18-Setup.exe > SHA256SUMS)
+          gh release create "$RELEASE_TAG" --verify-tag --prerelease --latest=false \
+            --title "X16 For All Time 1.0.18 Meatloaf preview" \
+            --notes-file docs/MEATLOAF-PREVIEW.md release-assets/*

@@ -86,7 +86,7 @@ jobs:
           if($s -match '-serialcard|-serial2') {throw "Disabled serial card received flags: $s"}
           # Device 16 and SRQ are version-gated, with conflicts checked on
           # every launch path. ML short-code paths survive profile snapshots.
-          SetField $emulator SerialOverlayVersion '0.6.0-preview.1'
+          SetField $emulator SerialOverlayVersion '0.6.0-preview.2'
           SetField $profile EnableIecWriteback $false
           SetField $profile MeatloafNetwork $true
           SetField $profile IecSrq $true
@@ -160,3 +160,36 @@ jobs:
           name: Launch-settings-screenshots
           path: ${{ runner.temp }}/launch-ux/*.png
           if-no-files-found: warn
+      - name: Build and verify preview installer and real overlay
+        if: github.ref_name == 'meatloaf-shortcodes-srq'
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          .\Build.ps1
+          $setup = Join-Path $PWD 'dist\X16ForAllTime-1.0.18-Setup.exe'
+          $installDir = Join-Path $env:RUNNER_TEMP 'preview-launcher'
+          $installer = Start-Process -FilePath $setup -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',('/DIR="' + $installDir + '"')) -Wait -PassThru
+          if ($installer.ExitCode -ne 0) { throw "Installer exited $($installer.ExitCode)" }
+          if ((Get-Item (Join-Path $installDir 'X16ForAllTime.exe')).VersionInfo.FileVersion -ne '1.0.18.0') { throw 'Incorrect installer version.' }
+          $request = Join-Path $env:RUNNER_TEMP 'preview-install-request.json'
+          $result = Join-Path $env:RUNNER_TEMP 'preview-install-result.json'
+          @{
+            Action='Install'; SerialOverlay=$true; Overwrite=$false
+            Destination=(Join-Path $env:RUNNER_TEMP 'preview-r49')
+            Release=@{Tag='r49'; Asset='x16emu_win64-r49.zip'; Url='https://github.com/X16Community/x16-emulator/releases/download/r49/x16emu_win64-r49.zip'}
+          } | ConvertTo-Json | Set-Content -LiteralPath $request -Encoding UTF8
+          & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File (Join-Path $installDir 'X16.ps1') -RequestFile $request -ResultFile $result
+          if ($LASTEXITCODE -ne 0) { if(Test-Path $result){ Get-Content $result }; throw 'Preview overlay install failed.' }
+          $emulator = (Get-Content -LiteralPath $result -Raw | ConvertFrom-Json).Exe
+          $a = [Reflection.Assembly]::LoadFrom((Join-Path $installDir 'X16ForAllTime.exe'))
+          $detector = $a.GetType('CommanderX16.SerialNetworkOverlay', $true).GetMethod('Detect')
+          if ($detector.Invoke($null, [object[]]@($emulator)) -ne '0.6.0-preview.2') { throw 'Exact preview overlay not detected.' }
+          if (!(Test-Path (Join-Path (Split-Path $emulator) 'meatloaf\PTERM-X16.PRG') -PathType Leaf)) { throw 'Bundled terminal missing.' }
+          Get-FileHash -LiteralPath $setup
+      - name: Upload verified preview installer
+        if: success() && github.ref_name == 'meatloaf-shortcodes-srq'
+        uses: actions/upload-artifact@v4
+        with:
+          name: X16ForAllTime-Verified-Preview-Setup
+          path: dist/X16ForAllTime-1.0.18-Setup.exe
+          if-no-files-found: error

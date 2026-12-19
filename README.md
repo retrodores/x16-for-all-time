@@ -46,9 +46,9 @@ Browse the Commander X16 SD Card Starter Kit as a folder tree. Search by program
 
 Use **Register existing** for an unpacked folder or executable, including renamed builds. **Install or update** installs official Windows releases side by side. **Edit emulator** updates the build name, executable path, and whether standard X16Emu options are supported. ROM and extra arguments are set in the build’s profile.
 
-For automatic setup, select **R49 Win64** and check **Install Serial/Network + IEC / Meatloaf overlay**. X16 For All Time downloads and verifies the official 0.5.0 ZIP and applies it to a clean R49 install. To upgrade an existing managed overlay, select its existing install location and choose **Overwrite existing installation** to retain the emulator registration and saved profiles.
+For automatic setup, select **R49 Win64** and check **Install Serial/Network + Meatloaf / SRQ preview**. This test build downloads and verifies the 0.6.0-preview.2 ZIP and applies it to a clean R49 install in a separate folder by default. The stable overlay remains 0.5.0. To upgrade an existing managed overlay, select its existing install location and choose **Overwrite existing installation** to retain the emulator registration and saved profiles.
 
-For manual setup, extract the full overlay ZIP over a copy of a clean R49 Win64 install. Retain the stock R49 `rom.bin` and all DLLs supplied in the overlay. Then use **Register existing** or **Edit emulator** to select the overlaid executable. X16 For All Time recognizes 0.5.0, 0.4.0, 0.3.1, 0.3.0 and known 0.2.1 and 0.2.0 installs. **Enable serial card** starts checked for a new overlay configuration and can be turned off per profile or program. Overlays 0.3.0 and later also provide **Enable Calypso card**. You can enable either card or both in a launch profile. Stock R49 leaves both controls disabled. [Download the official 0.5.0 overlay](https://github.com/oodler577/x16-emulator/releases/download/serial-network-v0.5.0/x16emu-serial-network-windows-x86_64.zip)
+For manual setup, extract the full overlay ZIP over a copy of a clean R49 Win64 install. Retain the stock R49 `rom.bin` and all DLLs supplied in the overlay. Then use **Register existing** or **Edit emulator** to select the overlaid executable. X16 For All Time recognizes 0.6.0-preview.2, 0.6.0-preview.1, 0.5.0, 0.4.0, 0.3.1, 0.3.0 and known 0.2.1 and 0.2.0 installs. **Enable serial card** starts checked for a new overlay configuration and can be turned off per profile or program. Overlays 0.3.0 and later also provide **Enable Calypso card**. You can enable either card or both in a launch profile. Stock R49 leaves both controls disabled. [Download the stable 0.5.0 overlay](https://github.com/oodler577/x16-emulator/releases/download/serial-network-v0.5.0/x16emu-serial-network-windows-x86_64.zip)
 
 To try the bundled Gopher demo, use **Run once…** to open `x16net-gopher.prg` in the overlaid emulator's folder. Keep the supplied `x16net.bin` alongside it, choose the overlaid emulator, and enable the serial card.
 
@@ -110,7 +110,7 @@ and D64s are required only for the 1541.
 
 With the corresponding 0.6.0 preview overlay, enable Meatloaf in IEC and enter
 a full HTTP(S) URL or a short code such as `ML:X16FILES` in the wide mount field.
-The separate Network device (16) option enables TCP/Telnet IEC networking.
+The separate Network device (16) option enables TCP, basic Telnet and connected UDP IEC networking.
 Enable SRQ to receive data-ready interrupts, or leave it off for polling.
 
 In Emu only, **X16 terminal preset** enables the network device and SRQ and
@@ -120,5 +120,6 @@ terminal can also run with SRQ turned off. Older overlays retain these
 preferences and gray the unavailable options.
 
 Actual firmware execution and 1571 fast serial are visible but disabled in
-Advanced until the underlying emulator supports them. The firmware boot
-proof does not yet provide an integrated runtime.
+Advanced until the underlying emulator supports them. The original firmware has booted and acknowledged an isolated IEC attention signal
+in an Espressif emulator; this does not yet provide an integrated runtime.
+Preview downloads: [overlay 0.6.0-preview.2](https://github.com/oodler577/x16-emulator/releases/tag/serial-network-v0.6.0-preview.2).
