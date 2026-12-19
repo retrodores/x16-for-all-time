@@ -295,6 +295,7 @@ namespace CommanderX16
         [DataMember(EmitDefaultValue = false)] public string SerialOverlayVersion;
         public bool SupportsSerialCard => SerialNetworkOverlay.IsKnownVersion(SerialOverlayVersion);
         public bool SupportsCalypsoCard => SerialNetworkOverlay.SupportsCalypso(SerialOverlayVersion);
+        public bool SupportsIec => SerialNetworkOverlay.SupportsIec(SerialOverlayVersion);
         [DataMember] public bool UpstreamOptions;
         [DataMember] public string Extra;
         [DataMember] public string DefaultRom;
@@ -325,6 +326,23 @@ namespace CommanderX16
         [DataMember(EmitDefaultValue = false)] public bool? EnableSerialCard;
         [DataMember(EmitDefaultValue = false)] public bool? EnableCalypsoCard;
         [DataMember(EmitDefaultValue = false)] public string SerialCardAddress;
+        [DataMember(EmitDefaultValue = false)] public string SerialPortBMode;
+        [DataMember(EmitDefaultValue = false)] public string SerialPortBTarget;
+        [DataMember(EmitDefaultValue = false)] public bool LegacySerial;
+        [DataMember(EmitDefaultValue = false)] public bool DisableHostFs;
+        [DataMember(EmitDefaultValue = false)] public string HostFsDevice;
+        [DataMember(EmitDefaultValue = false)] public bool IecEnabled;
+        [DataMember(EmitDefaultValue = false)] public string IecDevice;
+        [DataMember(EmitDefaultValue = false)] public string IecModel;
+        [DataMember(EmitDefaultValue = false)] public string IecRom;
+        [DataMember(EmitDefaultValue = false)] public string IecImage;
+        [DataMember(EmitDefaultValue = false)] public string IecWriteback;
+        [DataMember(EmitDefaultValue = false)] public string IecTrace;
+        [DataMember(EmitDefaultValue = false)] public bool MeatloafEnabled;
+        [DataMember(EmitDefaultValue = false)] public string MeatloafDevice;
+        [DataMember(EmitDefaultValue = false)] public string MeatloafRoot;
+        [DataMember(EmitDefaultValue = false)] public string MeatloafUrl;
+        [DataMember(EmitDefaultValue = false)] public bool MeatloafReadOnly;
         [DataMember] public string DetachedFrom;
         public override string ToString() => string.IsNullOrEmpty(DetachedFrom) ? Name : Name + " (from " + DetachedFrom + ")";
 
@@ -363,6 +381,8 @@ namespace CommanderX16
                 copy.Cpu = copy.Mhz = copy.Ram = copy.Scale = null;
                 copy.Rom = copy.SdCard = copy.FsRoot = null;
                 copy.Fullscreen = false;
+                copy.LegacySerial = copy.DisableHostFs = copy.IecEnabled = copy.MeatloafEnabled = false;
+                copy.HostFsDevice = null;
             }
             return copy;
         }
@@ -653,6 +673,9 @@ namespace CommanderX16
             var args = new List<string> { basic ? "-bas" : "-prg", prg };
             if (profile.AutoRun)
                 args.Add("-run");
+            if (!basic && (profile.DisableHostFs || (emulator.SupportsIec && profile.IecEnabled && PeripheralOptions.Id(profile.IecDevice, 9, 11, "1541") == PeripheralOptions.HostId(profile)) ||
+                (emulator.SupportsIec && profile.MeatloafEnabled && PeripheralOptions.Id(profile.MeatloafDevice, 10, 15, "Meatloaf") == PeripheralOptions.HostId(profile))))
+                throw new InvalidOperationException("PRG autoload requires HostFS on a different device. Move the IEC peripheral or use a BASIC bootstrap.");
             string options = OptionArguments(emulator, profile, gifDirectory ?? directory, validate);
             string arguments = string.Join(" ", args.Select(Quote));
             if (options.Length != 0) arguments += " " + options;
@@ -679,7 +702,20 @@ namespace CommanderX16
             if (emulator.SupportsSerialCard && profile.EnableSerialCard != false)
             {
                 args.Add("-serialcard");
-                Add(args, suppliedAddress ?? profile.SerialCardAddress);
+                string address = suppliedAddress ?? profile.SerialCardAddress;
+                PeripheralOptions.ValidateSerialAddress(address);
+                Add(args, address);
+                string portMode=profile.SerialPortBMode ?? suppliedBMode;
+                string portTarget=suppliedBTarget ?? profile.SerialPortBTarget;
+                if (supportsPortB && !string.IsNullOrWhiteSpace(portMode) && portMode!="Off")
+                {
+                    if (portMode != "TCP" && portMode != "Device")
+                        throw new InvalidOperationException("Unknown serial port B mode.");
+                    if (string.IsNullOrWhiteSpace(portTarget))
+                        throw new InvalidOperationException("Enter the port B endpoint.");
+                    args.Add(portMode == "TCP" ? "-serial2" : "-serial2-device");
+                    args.Add(portTarget.Trim());
+                }
             }
             if (emulator.SupportsCalypsoCard)
             {
@@ -696,7 +732,9 @@ namespace CommanderX16
             }
             AddPath(args, "-rom", rom, "ROM", validate);
             AddPath(args, "-sdcard", profile.SdCard, "SD card image", validate);
-            AddPath(args, "-fsroot", profile.FsRoot, "Host filesystem root", validate, true);
+            if (!profile.DisableHostFs && emulator.UpstreamOptions)
+                AddPath(args, "-fsroot", profile.FsRoot, "Host filesystem root", validate, true);
+            PeripheralOptions.AddArguments(args, emulator, profile, extra, validate);
             if (!string.IsNullOrWhiteSpace(profile.Gif))
             {
                 string path = directory == null ? profile.Gif.Trim() : Path.GetFullPath(Path.Combine(directory, profile.Gif.Trim()));
@@ -759,6 +797,24 @@ namespace CommanderX16
             return extra.Trim();
         }
 
+        internal static string RemovePortBOptions(string extra,out string mode,out string target)
+        {
+            extra=extra ?? "";
+            mode=target=null;
+            var tokens=ArgumentTokens.Matches(extra).Cast<Match>().ToArray();
+            for(int i=tokens.Length-1;i>=0;i--)
+            {
+                bool tcp=IsOption(tokens[i],"-serial2");
+                if(!tcp && !IsOption(tokens[i],"-serial2-device")) continue;
+                if(mode!=null) throw new InvalidOperationException("Choose only one serial port B connection.");
+                if(i+1>=tokens.Length || tokens[i+1].Value.Trim('"').StartsWith("-",StringComparison.Ordinal))
+                    throw new InvalidOperationException("A serial port B connection needs an endpoint.");
+                mode=tcp?"TCP":"Device";target=tokens[i+1].Value.Trim('"');
+                extra=extra.Remove(tokens[i].Index,tokens[i+1].Index+tokens[i+1].Length-tokens[i].Index);
+            }
+            return extra.Trim();
+        }
+
         internal static string RemoveCalypsoCardOption(string extra, out bool supplied)
         {
             extra = extra ?? "";
@@ -795,7 +851,7 @@ namespace CommanderX16
                 args.AddRange(values);
         }
 
-        private static void AddPath(List<string> args, string option, string path, string label,
+        internal static void AddPath(List<string> args, string option, string path, string label,
             bool validate, bool directory = false)
         {
             if (string.IsNullOrWhiteSpace(path))
@@ -807,7 +863,7 @@ namespace CommanderX16
             args.Add(fullPath);
         }
 
-        private static void CheckPath(string path, string label, bool directory = false)
+        internal static void CheckPath(string path, string label, bool directory = false)
         {
             if (!(directory ? Directory.Exists(path) : File.Exists(path)))
                 throw new IOException(label + " was not found." + Environment.NewLine + path);

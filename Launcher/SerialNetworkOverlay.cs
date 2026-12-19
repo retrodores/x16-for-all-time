@@ -7,6 +7,7 @@ namespace CommanderX16
     internal static class SerialNetworkOverlay
     {
         public const string Version = "0.4.0";
+        internal const string IecVersion = "0.5.0";
         private const string CalypsoVersion = "0.3.0";
         private const string CalypsoPatchVersion = "0.3.1";
         private const string SerialOnlyVersion = "0.2.1";
@@ -15,7 +16,9 @@ namespace CommanderX16
 
         public static bool IsKnownVersion(string version) => SupportsCalypso(version) || version == SerialOnlyVersion || version == PreviousVersion;
 
-        public static bool SupportsCalypso(string version) => version == Version || version == CalypsoVersion || version == CalypsoPatchVersion;
+        public static bool SupportsIec(string version) => version == IecVersion;
+
+        public static bool SupportsCalypso(string version) => SupportsIec(version) || version == Version || version == CalypsoVersion || version == CalypsoPatchVersion;
 
         public static bool Supports(Release release) => Environment.Is64BitOperatingSystem &&
             MainForm.Same(release?.Tag, "r49") && MainForm.Same(release?.Asset, "x16emu_win64-r49.zip");

@@ -1,0 +1,88 @@
+name: IEC launch settings
+on:
+  push:
+    branches: [meatloaf-iec-launch-settings]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-2022
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: microsoft/setup-msbuild@v2
+      - name: Build launcher
+        shell: powershell
+        run: msbuild Launcher/Launcher.csproj /p:Configuration=Release /v:minimal
+      - name: Launch arguments and persisted profile validation
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          $a=[Reflection.Assembly]::LoadFrom((Resolve-Path Launcher/bin/Release/X16ForAllTime.exe))
+          $eType=$a.GetType('CommanderX16.Emulator',$true)
+          $pType=$a.GetType('CommanderX16.Profile',$true)
+          $launch=$a.GetType('CommanderX16.Launch',$true)
+          $flags=[Reflection.BindingFlags]'Static,Public,NonPublic'
+          $method=$launch.GetMethod('OptionArguments',$flags)
+          $emulator=[Activator]::CreateInstance($eType,$true)
+          $profile=[Activator]::CreateInstance($pType,$true)
+          function Set($obj,$name,$value) { $obj.GetType().GetField($name).SetValue($obj,$value) }
+          function Args { $method.Invoke($null,@($emulator,$profile,$null,$false)) }
+          function Need($s,$pattern) { if ($s -notmatch $pattern) {throw "Missing $pattern in $s"} }
+          function Reject($pattern) {
+            try { $s=Args; throw "Unexpected success: $s" }
+            catch {
+              if ($_.Exception.ToString() -notmatch $pattern) {throw}
+            }
+          }
+          Set $emulator Exe 'C:\test\x16emu.exe'
+          Set $emulator SerialOverlayVersion '0.5.0'
+          Set $emulator UpstreamOptions $true
+          Set $profile EnableSerialCard $true
+          Set $profile EnableCalypsoCard $true
+          Set $profile SerialCardAddress '9fc0'
+          Set $profile SerialPortBMode 'TCP'
+          Set $profile SerialPortBTarget '127.0.0.1:1234'
+          Set $profile IecEnabled $true
+          Set $profile IecRom 'C:\test\dos.rom'
+          Set $profile IecImage 'C:\test\disk.d64'
+          Set $profile MeatloafEnabled $true
+          Set $profile MeatloafUrl 'http://example.test/disk.cgi'
+          Set $profile MeatloafReadOnly $true
+          $s=Args
+          Need $s '-serialcard 9fc0'
+          Need $s '-serial2 127.0.0.1:1234'
+          Need $s '-calypsocard'
+          Need $s '-iec 9 1541'
+          Need $s '-meatloaf -meatloaf-device 10'
+          Need $s '-meatloaf-url http://example.test/disk.cgi'
+          Need $s '-meatloaf-readonly'
+          Set $profile MeatloafDevice '9'
+          Reject 'different device IDs'
+          Set $profile MeatloafDevice '8'
+          Reject 'occupied by HostFS'
+          Set $profile DisableHostFs $true
+          Need (Args) '-nohostfs'
+          Set $profile SdCard 'C:\test\sd.img'
+          Reject 'occupied by the SD card'
+          Set $profile SdCard $null
+          Set $profile MeatloafDevice '10'
+          Set $profile DisableHostFs $false
+          Set $profile LegacySerial $true
+          Reject 'cannot share'
+          Set $profile LegacySerial $false
+          Set $profile IecWriteback 'C:\test\new.d64'
+          Reject '2 MHz'
+          Set $profile Mhz '2'
+          Need (Args) '-iec-writeback'
+          Set $emulator SerialOverlayVersion '0.4.0'
+          $s=Args
+          if($s -match '-iec |-meatloaf') {throw "Older overlay received IEC flags: $s"}
+          Need $s '-serial2 127.0.0.1:1234'
+          Set $profile EnableSerialCard $false
+          $s=Args
+          if($s -match '-serialcard|-serial2') {throw "Disabled serial card received flags: $s"}
+          Write-Host 'IEC allocation, clocks, network options and legacy compatibility passed.'
