@@ -58,6 +58,11 @@ try {
     $preset.SelectedIndex=4
     $startup.SelectedItem='Load and run'
     Need ($preview.Text -match 'conference.cgi/HELLO.PRG' -and $basic.Text -match 'LOAD"\$",10') 'Hello World preset failed.'
+    $rom=F $form iecRom
+    $page=$tab.TabPages[2]
+    $visibleBottom=$page.PointToScreen([Drawing.Point]::new(0,$page.ClientSize.Height)).Y
+    $romBottom=$rom.PointToScreen([Drawing.Point]::new(0,$rom.Height)).Y
+    Need ($romBottom -le $visibleBottom) "Drive ROM is clipped at 988 x 700: $romBottom > $visibleBottom"
     Shot $form 'iec.png'
     $unit.Text='8'
     Need (!$confirm.Enabled) 'Device 8 conflict not rejected.'

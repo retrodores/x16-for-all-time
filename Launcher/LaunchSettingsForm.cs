@@ -129,7 +129,7 @@ namespace CommanderX16
             var columns = Table();
             var tables = new[] { body, launchFields, columns, hardware, hardwareOutput, advancedFields };
             foreach (var table in tables) table.SuspendLayout();
-            body.Padding = new Padding(12);
+            body.Padding = new Padding(12,10,12,2);
             if (program != null || fixedBuild)
             {
                 name.Text = program?.Name ?? profileName;
@@ -156,8 +156,7 @@ namespace CommanderX16
             AddRow(hardware, Pair("CPU", cpu));
             AddRow(hardware, Pair("Clock", mhz));
             AddRow(hardware, Pair("Banked RAM", ram));
-            AddRow(advancedFields, Pair("Clock override (MHz)", advancedClock));
-            AddRow(advancedFields, Pair("RAM override (KiB)", advancedRam));
+            AddRow(advancedFields, TwoFields(Pair("Clock override (MHz)", advancedClock), Pair("RAM override (KiB)", advancedRam)));
             AddRow(hardwareOutput, Pair("Display scale", scale));
             AddRow(hardwareOutput, Pair("Display", fullscreen));
             AddRow(hardwareOutput, Pair("GIF output", gif, Button("Browse…", PickGif)));
@@ -179,8 +178,7 @@ namespace CommanderX16
             AddRow(networkFields, calypsoCard);
             AddTab(tabs, "Network", networkFields);
             var iec = Table();
-            AddRow(iec, iecSupport);
-            AddRow(meatloafFields, meatloafEnabled);
+            AddRow(meatloafFields, Flow(meatloafEnabled,iecSupport));
             AddRow(meatloafFields, TwoFields(Pair("Device (8–15)", meatloafDevice, Button("Find free ID",()=>PickFreeDevice(true))), Pair("PETSGI preset",meatloafPreset)));
             var urlRow = Table();
             AddRow(urlRow, new Label {Text="Initial HTTP(S) URL", AutoSize=true});
@@ -214,13 +212,10 @@ namespace CommanderX16
             var advancedPage=Table();
             AddRow(advancedPage, advanced);
             AddRow(advancedPage, advancedFields);
-            AddRow(advancedPage, Pair("Serial address (hex)", serialAddress));
-            AddRow(advancedPage, Pair("Serial port B", serialBMode));
+            AddRow(advancedPage, TwoFields(Pair("Serial address (hex)", serialAddress), Pair("Serial port B", serialBMode)));
             AddRow(advancedPage, Pair("TCP or COM endpoint", serialBTarget));
-            AddRow(advancedPage, Pair("HostFS device (8–31)", hostDevice));
-            AddRow(advancedPage, legacySerial);
-            AddRow(advancedPage, writebackEnabled);
-            AddRow(advancedPage, Pair("New D64 copy", iecWriteback, Button("Browse…",()=>PickOutput(iecWriteback,"D64 images (*.d64)|*.d64"))));
+            AddRow(advancedPage, TwoFields(Pair("HostFS device (8–31)", hostDevice), legacySerial));
+            AddRow(advancedPage, TwoFields(writebackEnabled, Pair("New D64 copy", iecWriteback, Button("Browse…",()=>PickOutput(iecWriteback,"D64 images (*.d64)|*.d64")))));
             AddRow(advancedPage, writebackHint);
             AddRow(advancedPage, Pair("New IEC trace CSV", iecTrace, Button("Browse…",()=>PickOutput(iecTrace,"CSV files (*.csv)|*.csv"))));
             AddRow(advancedPage, Pair("Extra arguments", extra));
@@ -230,7 +225,7 @@ namespace CommanderX16
             ClientSizeChanged += (sender,args) =>
             {
                 float dpi=DeviceDpi/96f;
-                tabRow.Height = Math.Max(250*dpi,ClientSize.Height-295*dpi);
+                tabRow.Height = Math.Max(250*dpi,ClientSize.Height-270*dpi);
             };
             AddRow(body, launchFields);
             AddRow(body,effective);
@@ -240,8 +235,9 @@ namespace CommanderX16
             WrapText(startupPreview,body);
             WrapText(writebackHint,advancedPage);
             WrapText(driveHint,iecDisk);
-            AddRow(body, startupPreview);
-            AddRow(body, new Label { Text = program == null && !LaunchingNow ? "Arguments preview" : "Command preview", AutoSize = true });
+            var commandLabel=new Label { Text = program == null && !LaunchingNow ? "Arguments preview" : "Command preview", AutoSize = true };
+            startupPreview.Margin=new Padding(18,3,3,3);
+            AddRow(body, Flow(commandLabel,startupPreview));
             AddRow(body, preview, SizeType.Absolute, 64);
 
             var cancel = Button("Cancel");
@@ -348,6 +344,7 @@ namespace CommanderX16
                 legacySerial.Checked ? "Legacy serial HostFS is enabled in Advanced. Turn it off to attach native IEC devices." :
                 "IEC devices share a bus. Each active device needs its own number.";
             legacySerial.Enabled=upstream && (!disk && !meat || legacySerial.Checked);
+            legacySerial.Text=(disk || meat) && !legacySerial.Checked ? "Legacy serial HostFS (disable native IEC first)" : "Legacy serial HostFS (-serial)";
             iecEnabled.Enabled=supported && (!legacySerial.Checked || disk);
             meatloafEnabled.Enabled=supported && (!legacySerial.Checked || meat);
             foreach(var field in new Control[]{iecDevice,iecModel,iecRom,iecImage})
@@ -811,6 +808,7 @@ namespace CommanderX16
             catch (Exception error)
             {
                 effective.Text = error.Message;
+                if(runningEmulator) startupPreview.Text="Startup unavailable until configuration is valid." ;
                 preview.Text = error.Message;
                 string message=error.Message;
                 if(message.Contains("Device") || message.Contains("device IDs"))
