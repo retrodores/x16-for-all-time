@@ -127,3 +127,12 @@ jobs:
           SetField $profile IecTrace 'C:\test\old-copy.d64'
           Reject 'different filenames'
           Write-Host 'Default, migration, inactive fields, raw arguments and collision checks passed.'
+      - name: Launch settings UI and resizing
+        shell: powershell
+        run: .\Scripts\WindowsGopher\LaunchSettingsUx.ps1 -AssemblyPath Launcher/bin/Release/X16ForAllTime.exe -Output (Join-Path $env:RUNNER_TEMP 'launch-ux')
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Launch-settings-screenshots
+          path: ${{ runner.temp }}/launch-ux/*.png
+          if-no-files-found: warn

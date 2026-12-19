@@ -61,12 +61,14 @@ namespace CommanderX16
         private readonly TextBox iecDevice = Entry(), iecRom = Entry(), iecImage = Entry(), iecWriteback = Entry(), iecTrace = Entry();
         private readonly ComboBox iecModel = Combo("1541", "1541-II");
         private readonly CheckBox writebackEnabled = new CheckBox {Text="Create writable D64 copy (2 MHz)", AutoSize=true};
+        private readonly Label driveHint = new Label {AutoSize=true};
         private readonly Label writebackHint = new Label {AutoSize=true};
         private readonly Label meatloafHint = new Label {AutoSize=true};
         private readonly Label startupHint = new Label {AutoSize=true};
         private readonly Label effective = new Label {AutoSize=true};
         private readonly ErrorProvider errors = new ErrorProvider {BlinkStyle=ErrorBlinkStyle.NeverBlink};
         private bool applyingPreset;
+        private static readonly string[] PresetKeys = {"","conference","santa","guestbook","hello"};
         private readonly CheckBox meatloafEnabled = new CheckBox {Text="Attach native Meatloaf", AutoSize=true};
         private readonly TextBox meatloafDevice = Entry(), meatloafRoot = Entry(), meatloafUrl = Entry();
         private readonly ComboBox meatloafPreset = Combo("Custom / None", "Conference disk", "Santa’s Good List", "Christmas Guestbook", "Conference — Hello World");
@@ -196,6 +198,7 @@ namespace CommanderX16
             AddRow(iecDisk, TwoFields(Pair("Device (8–11)", iecDevice, Button("Find free ID",()=>PickFreeDevice(false))), Pair("Drive model", iecModel)));
             AddRow(iecDisk, Pair("D64 image", iecImage, Button("Browse…",()=>PickFile(iecImage,"D64 images (*.d64)|*.d64"))));
             AddRow(iecDisk, Pair("Drive DOS ROM", iecRom, Button("Browse…",()=>PickFile(iecRom,"ROM images (*.rom;*.bin)|*.rom;*.bin|All files (*.*)|*.*"))));
+            AddRow(iecDisk,driveHint);
             AddRow(iec, iecDisk);
             AddTab(tabs, "IEC", iec);
 
@@ -215,7 +218,11 @@ namespace CommanderX16
             AddTab(tabs,"Advanced",advancedPage);
             AddRow(launchFields,tabs,SizeType.Absolute,360);
             var tabRow = launchFields.RowStyles[launchFields.RowCount-1];
-            ClientSizeChanged += (sender,args) => tabRow.Height = Math.Max(270,360 + ClientSize.Height-650);
+            ClientSizeChanged += (sender,args) =>
+            {
+                float dpi=DeviceDpi/96f;
+                tabRow.Height = Math.Max(270*dpi,ClientSize.Height-290*dpi);
+            };
             AddRow(body, launchFields);
             AddRow(body,effective);
             WrapText(effective,body);
@@ -223,6 +230,7 @@ namespace CommanderX16
             WrapText(meatloafHint,meatloafFields);
             WrapText(startupHint,meatloafFields);
             WrapText(writebackHint,advancedPage);
+            WrapText(driveHint,iecDisk);
             AddRow(body, new Label { Text = program == null && !LaunchingNow ? "Arguments preview" : "Command preview and startup", AutoSize = true });
             AddRow(body, preview, SizeType.Absolute, 76);
 
@@ -235,6 +243,16 @@ namespace CommanderX16
             var area = Screen.FromControl(this).WorkingArea;
             MinimumSize = new Size(Math.Min(720,area.Width),Math.Min(540,area.Height));
             Size = new Size(Math.Min(Width,area.Width),Math.Min(Height,area.Height));
+            Shown += (sender,args) =>
+            {
+                var screen=Screen.FromControl(this).WorkingArea;
+                float dpi=DeviceDpi/96f;
+                if(settings.LaunchDialogWidth>0 && settings.LaunchDialogHeight>0)
+                    Size=new Size(Math.Max(MinimumSize.Width,Math.Min(screen.Width,(int)(settings.LaunchDialogWidth*dpi))),
+                        Math.Max(MinimumSize.Height,Math.Min(screen.Height,(int)(settings.LaunchDialogHeight*dpi))));
+                Left=Math.Max(screen.Left,Math.Min(Left,screen.Right-Width));
+                Top=Math.Max(screen.Top,Math.Min(Top,screen.Bottom-Height));
+            };
             AcceptButton = confirm;
             CancelButton = cancel;
 
@@ -332,8 +350,9 @@ namespace CommanderX16
                 !meat ? "Enable Meatloaf to use URL startup." : "";
             meatloafHint.Text=!meat ? "Enable Meatloaf to use its settings. Saved values are retained." :
                 meatloafReadOnly.Checked ? "Guest HTTP(S) reads work. Local writes and HTTP POST/PUT are disabled." :
-                "Guest HTTP(S) access is enabled. Local writes and HTTP POST/PUT are permitted.";
+                "Guest HTTP(S) access and HTTP POST/PUT are enabled. Local writes require a local file root.";
             string clock=advanced.Checked && advancedClock.Text.Trim().Length>0 ? advancedClock.Text.Trim() : Value(mhz);
+            driveHint.Text = !disk ? "Attach a drive to use a D64." : writebackEnabled.Checked ? "Writable copy configured in Advanced." : "Read-only D64. Configure a new writable copy in Advanced." ;
             writebackEnabled.Enabled=disk && (clock=="2" || writebackEnabled.Checked);
             iecWriteback.Parent.Enabled=disk && clock=="2" && writebackEnabled.Checked;
             writebackHint.Text=!disk ? "Attach a Commodore drive to configure writeback." :
@@ -376,14 +395,19 @@ namespace CommanderX16
         {
             int index=meatloafPreset.SelectedIndex;
             if(index<1) return;
+            applyingPreset=true;
+            try { meatloafUrl.Text=PresetUrl(index,meatloafDevice.Text); }
+            finally { applyingPreset=false; }
+        }
+        private static string PresetUrl(int index,string device)
+        {
+            if(index<1 || index>=PresetKeys.Length) return null;
             string[] apps={"","conference","santa","guestbook","conference"};
             string url="http://89.40.31.51/cgi-bin/x16/meatloaf/"+apps[index]+".cgi";
             if(index==4) url+="/HELLO.PRG";
-            if((index==2 || index==3) && int.TryParse(meatloafDevice.Text,out int unit) && unit>=8 && unit<=15 && unit!=10)
+            if((index==2 || index==3) && int.TryParse(device,out int unit) && unit>=8 && unit<=15 && unit!=10)
                 url+="?unit="+unit;
-            applyingPreset=true;
-            try { meatloafUrl.Text=url; }
-            finally { applyingPreset=false; }
+            return url;
         }
         private void PickFolder(TextBox box)
         {
@@ -466,7 +490,7 @@ namespace CommanderX16
                     snapshot.FsRoot?.Trim() ?? "", arguments, serial, address, calypso,
                     snapshot.SerialPortBMode, snapshot.SerialPortBTarget, snapshot.LegacySerial, snapshot.DisableHostFs, snapshot.HostFsDevice,
                     snapshot.IecEnabled, snapshot.IecDevice, snapshot.IecModel, snapshot.IecRom, snapshot.IecImage, snapshot.IecWriteback,
-                    snapshot.IecTrace, snapshot.EnableIecWriteback, snapshot.UseHardwareOverrides, snapshot.ClockOverrideDraft, snapshot.RamOverrideDraft, snapshot.MeatloafEnabled, snapshot.MeatloafDevice, snapshot.MeatloafRoot, snapshot.MeatloafUrl, snapshot.MeatloafReadOnly);
+                    snapshot.IecTrace, snapshot.EnableIecWriteback, snapshot.UseHardwareOverrides, snapshot.ClockOverrideDraft, snapshot.RamOverrideDraft, snapshot.StandardMhz, snapshot.StandardRam, snapshot.MeatloafPreset, snapshot.MeatloafEnabled, snapshot.MeatloafDevice, snapshot.MeatloafRoot, snapshot.MeatloafUrl, snapshot.MeatloafReadOnly);
             })
                 .OrderByDescending(group => group.Contains(defaultChoice))
                 .ThenBy(group => group.Key.Cpu == "-c02" ? 0 : group.Key.Cpu == "-c816" ? 1 : 2)
@@ -532,8 +556,8 @@ namespace CommanderX16
             options = source;
             loading = true;
             SelectValue(cpu, source.Cpu);
-            SelectValue(mhz, source.Mhz);
-            SelectValue(ram, source.Ram);
+            SelectValue(mhz, source.StandardMhz ?? source.Mhz);
+            SelectValue(ram, source.StandardRam ?? source.Ram);
             SelectValue(scale, source.Scale);
             advancedClock.Text = source.ClockOverrideDraft ?? (HardwareOptions.Clock.Contains(source.Mhz) ? "" : source.Mhz ?? "");
             advancedRam.Text = source.RamOverrideDraft ?? (HardwareOptions.Ram.Contains(source.Ram) ? "" : source.Ram ?? "");
@@ -542,16 +566,16 @@ namespace CommanderX16
             fullscreen.Checked = source.Fullscreen;
             gif.Text = source.Gif ?? "";
             serialCard.Enabled = Emulator?.SupportsSerialCard == true;
-            serialCard.Checked = serialCard.Enabled && source.EnableSerialCard != false;
+            serialCard.Checked = Emulator?.SupportsSerialCard == true && source.EnableSerialCard != false;
             extra.Text = source.Extra ?? "";
-            if (serialCard.Enabled && source.EnableSerialCard != false)
+            if (Emulator?.SupportsSerialCard == true && source.EnableSerialCard != false)
             {
                 extra.Text = Launch.RemoveSerialCardOption(source.Extra, out var address);
                 options.SerialCardAddress = address ?? source.SerialCardAddress;
             }
             calypsoCard.Enabled = Emulator?.SupportsCalypsoCard == true;
             calypsoCard.Checked = false;
-            if (calypsoCard.Enabled && source.EnableCalypsoCard != false)
+            if (Emulator?.SupportsCalypsoCard == true && source.EnableCalypsoCard != false)
             {
                 extra.Text = Launch.RemoveCalypsoCardOption(extra.Text, out var suppliedCalypso);
                 calypsoCard.Checked = source.EnableCalypsoCard ?? suppliedCalypso;
@@ -585,7 +609,8 @@ namespace CommanderX16
             meatloafRoot.Text=source.MeatloafRoot ?? "";
             meatloafUrl.Text=source.MeatloafUrl ?? "";
             meatloafReadOnly.Checked=source.MeatloafReadOnly;
-            meatloafPreset.SelectedIndex=0;
+            int presetIndex=Array.IndexOf(PresetKeys,source.MeatloafPreset);
+            meatloafPreset.SelectedIndex=presetIndex>0 && PresetUrl(presetIndex,meatloafDevice.Text)==meatloafUrl.Text ? presetIndex : 0;
             rom.Text = source.Rom ?? "";
             sd.Text = source.SdCard ?? "";
             fs.Text = source.FsRoot ?? "";
@@ -672,6 +697,8 @@ namespace CommanderX16
             options.UseHardwareOverrides = advanced.Checked;
             options.ClockOverrideDraft = advancedClock.Text.Trim();
             options.RamOverrideDraft = advancedRam.Text.Trim();
+            options.StandardMhz = Value(mhz) ?? "";
+            options.StandardRam = Value(ram) ?? "";
             options.Mhz = advanced.Checked && advancedClock.Text.Trim().Length != 0
                 ? advancedClock.Text.Trim() : Value(mhz);
             options.Ram = advanced.Checked && advancedRam.Text.Trim().Length != 0
@@ -715,6 +742,7 @@ namespace CommanderX16
                 options.MeatloafDevice=meatloafDevice.Text.Trim();
                 options.MeatloafRoot=meatloafRoot.Text.Trim();
                 options.MeatloafUrl=meatloafUrl.Text.Trim();
+                options.MeatloafPreset=meatloafPreset.SelectedIndex>0 ? PresetKeys[meatloafPreset.SelectedIndex] : null;
                 options.MeatloafReadOnly=meatloafReadOnly.Checked;
             }
         }
@@ -769,7 +797,7 @@ namespace CommanderX16
             }
             catch (Exception error)
             {
-                effective.Text = "Configuration needs attention.";
+                effective.Text = error.Message;
                 preview.Text = error.Message;
                 string message=error.Message;
                 if(message.Contains("Device") || message.Contains("device IDs"))
@@ -804,6 +832,8 @@ namespace CommanderX16
                 return;
             }
             Options = options;
+            settings.LaunchDialogWidth=(int)(Width*96f/DeviceDpi);
+            settings.LaunchDialogHeight=(int)(Height*96f/DeviceDpi);
             DialogResult = DialogResult.OK;
         }
     }

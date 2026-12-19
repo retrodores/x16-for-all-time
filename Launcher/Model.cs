@@ -38,6 +38,8 @@ namespace CommanderX16
         [DataMember(EmitDefaultValue = false)] public string RunOnceEmulatorId;
         [DataMember(EmitDefaultValue = false)] public Profile RunOnceOptions;
         [DataMember(EmitDefaultValue = false)] public string RunOnceLocalFolder;
+        [DataMember(EmitDefaultValue = false)] public int LaunchDialogWidth;
+        [DataMember(EmitDefaultValue = false)] public int LaunchDialogHeight;
         [DataMember(EmitDefaultValue = false)] public string RunEmuEmulatorId;
         [DataMember(EmitDefaultValue = false)] public Profile RunEmuOptions;
         [DataMember(EmitDefaultValue = false)] public string RunEmuFolder;
@@ -348,6 +350,9 @@ namespace CommanderX16
         [DataMember(EmitDefaultValue = false)] public string ClockOverrideDraft;
         [DataMember(EmitDefaultValue = false)] public string RamOverrideDraft;
         [DataMember(EmitDefaultValue = false)] public bool? UseHardwareOverrides;
+        [DataMember(EmitDefaultValue = false)] public string StandardMhz;
+        [DataMember(EmitDefaultValue = false)] public string StandardRam;
+        [DataMember(EmitDefaultValue = false)] public string MeatloafPreset;
         [DataMember(EmitDefaultValue = false)] public string MeatloafDevice;
         [DataMember(EmitDefaultValue = false)] public string MeatloafRoot;
         [DataMember(EmitDefaultValue = false)] public string MeatloafUrl;
@@ -686,7 +691,7 @@ namespace CommanderX16
             if (profile.AutoRun)
                 args.Add("-run");
             if (!basic) PeripheralOptions.DeviceMap(emulator, profile, prg: true);
-            string options = OptionArguments(emulator, profile, gifDirectory ?? directory, validate);
+            string options = OptionArgumentsCore(emulator, profile, gifDirectory ?? directory, validate, !basic);
             string arguments = string.Join(" ", args.Select(Quote));
             if (options.Length != 0) arguments += " " + options;
             return new Request { Action = "Launch", Exe = exe, Arguments = arguments, WorkingDirectory = directory };
@@ -765,6 +770,9 @@ namespace CommanderX16
         }
 
         public static string OptionArguments(Emulator emulator, Profile profile, string directory = null, bool validate = false)
+            => OptionArgumentsCore(emulator, profile, directory, validate, false);
+
+        private static string OptionArgumentsCore(Emulator emulator, Profile profile, string directory, bool validate, bool prg)
         {
             if (emulator == null)
                 throw new InvalidOperationException("Choose an emulator.");
@@ -840,7 +848,7 @@ namespace CommanderX16
             }
             AddPath(args, "-rom", rom, "ROM", validate);
             AddPath(args, "-sdcard", profile.SdCard, "SD card image", validate);
-            if (!profile.DisableHostFs && emulator.UpstreamOptions)
+            if (emulator.UpstreamOptions && !profile.DisableHostFs && (prg || PeripheralOptions.HostActive(profile)))
                 AddPath(args, "-fsroot", profile.FsRoot, "Host filesystem root", validate, true);
             PeripheralOptions.AddArguments(args, emulator, profile, extra, validate);
             if (!string.IsNullOrWhiteSpace(profile.Gif))
