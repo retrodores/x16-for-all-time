@@ -123,7 +123,23 @@ try {
     [Windows.Forms.Application]::DoEvents()
     Need ($net.Enabled -and $srq.Enabled -and $preset.Enabled -and !$srq.Checked) 'New supported controls missing or SRQ unexpectedly on.'
     $url.Text='ML:X16FILES'
+    $basic=F $form startupPreview
+    $copyBasic=F $form copyStartupBasic
+    Need ($copyBasic.Visible -and $copyBasic.Enabled -and $basic.Text -match 'LOAD"\$",10 then LIST') 'Mounted directory lacks actionable BASIC help.'
+    Need ((F $form startupBasicForCopy) -ceq ('LOAD"$",10' + "`n")) 'Wrong mount-only BASIC command.'
+    $unit=F $form meatloafDevice
+    $unit.Text='12'
+    Need ($basic.Text -match 'LOAD"\$",12' -and (F $form startupBasicForCopy) -ceq ('LOAD"$",12' + "`n")) 'BASIC help did not follow device reassignment.'
+    $unit.Text='10'
+    $startup.SelectedItem='List directory'
+    Need ($copyBasic.Enabled -and (F $form startupBasicForCopy) -ceq ('LOAD"$",10' + "`nLIST`n")) 'Directory bootstrap copy does not match the preview.'
+    $startup.SelectedItem='Mount only'
+    $unit.Text='8'
+    Need (!$copyBasic.Enabled -and !$confirm.Enabled) 'Invalid device leaves BASIC copy enabled.'
+    $unit.Text='10'
+    Need $copyBasic.Enabled 'BASIC copy not restored after resolution.'
     $preset.PerformClick()
+    Need (!$copyBasic.Enabled) 'Terminal preset unexpectedly offered BASIC commands.'
     Need ($net.Checked -and $srq.Checked -and $startup.SelectedItem -eq 'Run X16 terminal') 'Terminal preset did not enable its requirements.'
     Need ($url.Text -ceq 'ML:X16FILES') 'Terminal preset overwrote mounted location.'
     Need ($preview.Text -match '-prg .*PTERM-X16.PRG' -and $preview.Text -match '-meatloaf-network' -and $preview.Text -match '-iec-srq') 'Terminal preview missing options.'

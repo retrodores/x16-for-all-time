@@ -10,6 +10,13 @@ default. The stable overlay and original firmware remain separate.
 - The IEC tab enables native Meatloaf on newly configured compatible
   profiles, keeps unavailable fields visible and disabled, and provides a
   full-width URL or ML: short-code field. Device ownership is validated.
+- With **Mount only**, the launcher shows the BASIC LOAD command using
+  the selected device. **Copy BASIC** copies that command or the explicitly
+  selected startup script. Use LIST for a directory or RUN for a program.
+  After a directory load, use relative filenames (for example
+  `LOAD"NOW.PRG",10`, RUN, then `LOAD"HELLO.PRG",10`). A one-off absolute
+  URL or ML: LOAD leaves the mounted directory unchanged; use the command
+  channel's CD: command to change the mount.
 - Optional IEC network device 16, connected TCP/basic Telnet/UDP and SRQ.
 - X16 terminal preset starts bundled PTERM-X16.PRG; it does not discard the
   selected startup directory. It is an X16-native application, not the C64

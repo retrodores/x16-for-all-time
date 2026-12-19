@@ -65,18 +65,20 @@ namespace CommanderX16
         private readonly Label writebackHint = new Label {AutoSize=true};
         private readonly Label meatloafHint = new Label {AutoSize=true};
         private readonly Label startupPreview = new Label {AutoSize=true};
+        private readonly Button copyStartupBasic = new Button {Text="Copy BASIC", AutoSize=true};
+        private string startupBasicForCopy;
         private readonly Label effective = new Label {AutoSize=true};
         private readonly ErrorProvider errors = new ErrorProvider {BlinkStyle=ErrorBlinkStyle.NeverBlink};
         private bool applyingPreset;
         private static readonly string[] PresetKeys = {"","conference","santa","guestbook","hello","x16files"};
-        private readonly CheckBox meatloafEnabled = new CheckBox {Text="Enable Meatloaf", AutoSize=true};
+        private readonly CheckBox meatloafEnabled = new CheckBox {Text="Native Meatloaf", AutoSize=true};
         private readonly TextBox meatloafDevice = Entry(), meatloafRoot = Entry(), meatloafUrl = Entry();
         private readonly ComboBox meatloafPreset = Combo("Custom / None", "Conference disk", "Santa’s Good List", "Christmas Guestbook", "Conference — Hello World", "X16FILES (ML:)");
         private readonly CheckBox meatloafNetwork=new CheckBox {Text="Network device (16)", AutoSize=true};
         private readonly CheckBox iecSrq=new CheckBox {Text="Enable SRQ", AutoSize=true};
         private readonly Button terminalPreset=new Button {Text="X16 terminal preset", AutoSize=true};
         private readonly CheckBox fastSerial=new CheckBox {Text="1571 fast serial (not available)", AutoSize=true, Enabled=false};
-        private readonly TextBox firmwareImage=new TextBox {Text="IEC bridge in development", Enabled=false};
+        private readonly TextBox firmwareImage=new TextBox {Text="ESP32 runtime in development", Enabled=false};
         private readonly CheckBox meatloafReadOnly = new CheckBox {Text="Read-only local files and HTTP", AutoSize=true};
         private readonly TableLayoutPanel iecDisk = Table(), meatloafFields = Table(), networkFields = Table();
         private readonly Label iecSupport = new Label {AutoSize=true};
@@ -200,7 +202,10 @@ namespace CommanderX16
             };
             var mlTips=new ToolTip();
             Disposed += (sender,args)=>mlTips.Dispose();
-            mlTips.SetToolTip(meatloafNetwork,"Enables the separate TCP/Telnet IEC network device 16. It can send data even when local and HTTP writes are read-only.");
+            mlTips.SetToolTip(meatloafEnabled,"Native compatibility mode. Supports mounted directories, HTTP(S) and supported ML: short codes without ESP32 firmware.");
+            mlTips.SetToolTip(meatloafUrl,"Enter an exact URL or ML: short code. A mounted directory stays mounted after a relative or one-off absolute LOAD. Use the DOS command channel (CD:) to change directories.");
+            mlTips.SetToolTip(meatloafStartup,"Mount only opens BASIC. List directory issues LOAD with the selected device, then LIST. Load and run loads a program URL or program code and runs it. Choose the action explicitly.");
+            mlTips.SetToolTip(meatloafNetwork,"Enables separate IEC device 16 for TCP, basic Telnet and connected UDP. Socket sends are allowed even with read-only file and HTTP settings.");
             mlTips.SetToolTip(iecSrq,"IEC service-request interrupt on VIA1 CB1. Allows data arrival notifications; it does not enable 1571 burst mode.");
             mlTips.SetToolTip(terminalPreset,"Enable device 16 and SRQ, then launch the bundled X16 terminal. Existing URL and other device settings are preserved.");
             AddRow(iec, meatloafFields);
@@ -232,7 +237,9 @@ namespace CommanderX16
             AddRow(advancedPage, TwoFields(writebackEnabled, Pair("New D64 copy", iecWriteback, Button("Browse…",()=>PickOutput(iecWriteback,"D64 images (*.d64)|*.d64")))));
             AddRow(advancedPage, writebackHint);
             AddRow(advancedPage, Pair("New IEC trace CSV", iecTrace, Button("Browse…",()=>PickOutput(iecTrace,"CSV files (*.csv)|*.csv"))));
-            AddRow(advancedPage, TwoFields(Pair("Firmware image",firmwareImage),fastSerial));
+            firmwareImage.AccessibleName="Original Meatloaf firmware runtime (unavailable)";
+            fastSerial.AccessibleName="1571 fast serial and burst transfers (unavailable)";
+            AddRow(advancedPage, TwoFields(Pair("Firmware backend",firmwareImage),fastSerial));
             AddRow(advancedPage, Pair("Extra arguments", extra));
             AddTab(tabs,"Advanced",advancedPage);
             AddRow(launchFields,tabs,SizeType.Absolute,360);
@@ -252,7 +259,18 @@ namespace CommanderX16
             WrapText(driveHint,iecDisk);
             var commandLabel=new Label { Text = program == null && !LaunchingNow ? "Arguments preview" : "Command preview", AutoSize = true };
             startupPreview.Margin=new Padding(18,3,3,3);
-            AddRow(body, Flow(commandLabel,startupPreview));
+            copyStartupBasic.AccessibleName="Copy BASIC startup commands";
+            copyStartupBasic.Visible=runningEmulator;
+            copyStartupBasic.Enabled=false;
+            copyStartupBasic.Click += (sender,args) =>
+            {
+                if (!string.IsNullOrEmpty(startupBasicForCopy))
+                {
+                    try { Clipboard.SetText(startupBasicForCopy.Replace("\n","\r\n")); }
+                    catch (Exception error) { LauncherDialogs.Message(this,error.Message,"Copy BASIC"); }
+                }
+            };
+            AddRow(body, Flow(commandLabel,copyStartupBasic,startupPreview));
             AddRow(body, preview, SizeType.Absolute, 64);
 
             var cancel = Button("Cancel");
@@ -783,6 +801,8 @@ namespace CommanderX16
             confirm.Enabled = false;
             errors.Clear();
             startupPreview.Text=runningEmulator ? "Startup BASIC: none (mount only)" : "";
+            startupBasicForCopy=null;
+            copyStartupBasic.Enabled=false;
             UpdatePeripheralControls();
             try
             {
@@ -801,7 +821,21 @@ namespace CommanderX16
                     string script = Launch.MeatloafStartupScript(Emulator, options, EmuStartup);
                     if (EmuStartup==Launch.RunTerminal) startupPreview.Text="Startup: bundled PTERM-X16.PRG";
                     else if (script != null)
-                        startupPreview.Text="Startup BASIC: " + script.Trim().Replace("\n", "    then    ");
+                    {
+                        startupPreview.Text="Startup BASIC: " + script.Trim().Replace("\n", " then ");
+                        startupBasicForCopy=script;
+                    }
+                    else if (PeripheralOptions.SupportsIec(Emulator) && options.MeatloafEnabled)
+                    {
+                        int unit=PeripheralOptions.Id(options.MeatloafDevice,10,15,"Meatloaf");
+                        if (!string.IsNullOrWhiteSpace(options.MeatloafUrl) || !string.IsNullOrWhiteSpace(options.MeatloafRoot))
+                        {
+                            startupBasicForCopy="LOAD\"$\","+unit+"\n";
+                            startupPreview.Text="Mount only: "+startupBasicForCopy.Trim()+" then LIST (directory) or RUN (program).";
+                        }
+                        else startupPreview.Text="BASIC ready; Meatloaf device "+unit+" has no initial location.";
+                    }
+                    copyStartupBasic.Enabled=startupBasicForCopy!=null;
                     preview.SelectionStart=0;
                     preview.ScrollToCaret();
                 }
@@ -834,6 +868,8 @@ namespace CommanderX16
             {
                 effective.Text = error.Message;
                 if(runningEmulator) startupPreview.Text="Startup unavailable until configuration is valid." ;
+                startupBasicForCopy=null;
+                copyStartupBasic.Enabled=false;
                 preview.Text = error.Message;
                 string message=error.Message;
                 if(message.Contains("Device") || message.Contains("device IDs"))
