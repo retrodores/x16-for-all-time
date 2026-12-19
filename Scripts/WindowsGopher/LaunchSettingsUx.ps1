@@ -10,7 +10,7 @@ $sType=$a.GetType('CommanderX16.Settings',$true)
 $fType=$a.GetType('CommanderX16.LaunchSettingsForm',$true)
 $settings=[Activator]::CreateInstance($sType,$true)
 $emu=[Activator]::CreateInstance($eType,$true)
-function F($obj,$name) { $obj.GetType().GetField($name,$flags).GetValue($obj) }
+function F($obj,$name) { return ,($obj.GetType().GetField($name,$flags).GetValue($obj)) }
 function Put($obj,$name,$value) { $obj.GetType().GetField($name,$flags).SetValue($obj,$value) }
 function Need($condition,$message) { if (!$condition) { throw $message } }
 $null=New-Item -ItemType Directory -Force $Output
