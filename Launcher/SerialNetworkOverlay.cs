@@ -6,8 +6,8 @@ namespace CommanderX16
 {
     internal static class SerialNetworkOverlay
     {
-        public const string Version = "0.4.0";
-        internal const string IecVersion = "0.5.0";
+        public const string Version = "0.5.0";
+        private const string MultiSocketVersion = "0.4.0";
         private const string CalypsoVersion = "0.3.0";
         private const string CalypsoPatchVersion = "0.3.1";
         private const string SerialOnlyVersion = "0.2.1";
@@ -16,9 +16,9 @@ namespace CommanderX16
 
         public static bool IsKnownVersion(string version) => SupportsCalypso(version) || version == SerialOnlyVersion || version == PreviousVersion;
 
-        public static bool SupportsIec(string version) => version == IecVersion;
+        public static bool SupportsIec(string version) => version == Version;
 
-        public static bool SupportsCalypso(string version) => SupportsIec(version) || version == Version || version == CalypsoVersion || version == CalypsoPatchVersion;
+        public static bool SupportsCalypso(string version) => SupportsIec(version) || version == MultiSocketVersion || version == CalypsoVersion || version == CalypsoPatchVersion;
 
         public static bool Supports(Release release) => Environment.Is64BitOperatingSystem &&
             MainForm.Same(release?.Tag, "r49") && MainForm.Same(release?.Asset, "x16emu_win64-r49.zip");
@@ -33,8 +33,12 @@ namespace CommanderX16
                 string executableHash;
                 switch (exe.Length)
                 {
-                    case 1028262:
+                    case 3547344:
                         version = Version;
+                        executableHash = "384f9f86965edecb26fe2ff0566a9aadc6f751a74a50aeede918419bcc190f1a";
+                        break;
+                    case 1028262:
+                        version = MultiSocketVersion;
                         executableHash = "9f4383e01c61c03ef32a2b03da0947dba65cb68ebcb2ee667c40cb828390f853";
                         break;
                     case 1018198:

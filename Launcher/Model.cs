@@ -546,6 +546,11 @@ namespace CommanderX16
                 profile.SdCard = UpdatePath(profile.SdCard);
                 profile.FsRoot = UpdatePath(profile.FsRoot);
                 profile.Gif = UpdatePath(profile.Gif);
+                profile.IecRom = UpdatePath(profile.IecRom);
+                profile.IecImage = UpdatePath(profile.IecImage);
+                profile.IecWriteback = UpdatePath(profile.IecWriteback);
+                profile.IecTrace = UpdatePath(profile.IecTrace);
+                profile.MeatloafRoot = UpdatePath(profile.MeatloafRoot);
                 profile.Extra = UpdateArguments(profile.Extra);
             }
 
