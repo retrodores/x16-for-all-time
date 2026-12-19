@@ -59,7 +59,7 @@ namespace CommanderX16
                 AutoSize = true, ForeColor = Navy, Margin = Padding.Empty
             };
             var header = Table();
-            header.ColumnCount = 4;
+            header.ColumnCount = 5;
             header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
@@ -74,7 +74,9 @@ namespace CommanderX16
             header.Controls.Add(folders, 1, 0);
             header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             header.Controls.Add(runLocal, 2, 0);
-            header.Controls.Add(about, 3, 0);
+            header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            header.Controls.Add(runEmu, 3, 0);
+            header.Controls.Add(about, 4, 0);
             AddRow(layout, header);
             var start = new TabPage("Favorites") { Padding = new Padding(12) };
             var catalogPage = new TabPage("X16 Files") { Padding = new Padding(12) };

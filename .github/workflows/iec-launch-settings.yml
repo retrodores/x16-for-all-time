@@ -1,7 +1,7 @@
 name: IEC launch settings
 on:
   push:
-    branches: [meatloaf-iec-launch-settings, release-publish-1.0.15]
+    branches: [meatloaf-iec-launch-settings, run-emu-startup, release-publish-1.0.16]
   workflow_dispatch:
 permissions:
   contents: read

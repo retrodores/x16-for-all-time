@@ -38,6 +38,10 @@ namespace CommanderX16
         [DataMember(EmitDefaultValue = false)] public string RunOnceEmulatorId;
         [DataMember(EmitDefaultValue = false)] public Profile RunOnceOptions;
         [DataMember(EmitDefaultValue = false)] public string RunOnceLocalFolder;
+        [DataMember(EmitDefaultValue = false)] public string RunEmuEmulatorId;
+        [DataMember(EmitDefaultValue = false)] public Profile RunEmuOptions;
+        [DataMember(EmitDefaultValue = false)] public string RunEmuFolder;
+        [DataMember(EmitDefaultValue = false)] public string RunEmuStartup;
 
         [DataMember(EmitDefaultValue = false)] public List<RunHistoryEntry> History;
 
@@ -568,6 +572,8 @@ namespace CommanderX16
                 }
                 UpdateProfile(settings.StartOptions);
                 UpdateProfile(settings.RunOnceOptions);
+                UpdateProfile(settings.RunEmuOptions);
+                settings.RunEmuFolder = UpdatePath(settings.RunEmuFolder);
                 foreach (var profile in settings.Profiles) UpdateProfile(profile);
                 foreach (var program in settings.Programs)
                 {
@@ -656,12 +662,7 @@ namespace CommanderX16
                 throw new InvalidOperationException("Move or rename the PRG so its path contains no comma. X16Emu uses a comma to specify a load address.");
             if (validate)
             {
-                CheckPath(exe, "Emulator executable");
-                if (string.Equals(emulator.Asset, "x16emu_win32-r49.zip", StringComparison.OrdinalIgnoreCase) &&
-                    !File.Exists(Path.Combine(Path.GetDirectoryName(exe), "libgcc_s_dw2-1.dll")))
-                    throw new IOException("The official R49 Win32 ZIP is missing libgcc_s_dw2-1.dll. " +
-                        (Environment.Is64BitOperatingSystem ? "Install R49 Win64 and select it for this program." :
-                        "Select a working Win32 build."));
+                ValidateExecutable(emulator, exe);
                 CheckPath(prg, "Program file");
                 CheckPath(directory, "Working directory", true);
             }
@@ -685,6 +686,78 @@ namespace CommanderX16
             string arguments = string.Join(" ", args.Select(Quote));
             if (options.Length != 0) arguments += " " + options;
             return new Request { Action = "Launch", Exe = exe, Arguments = arguments, WorkingDirectory = directory };
+        }
+
+        private static void ValidateExecutable(Emulator emulator, string exe)
+        {
+            CheckPath(exe, "Emulator executable");
+            if (string.Equals(emulator.Asset, "x16emu_win32-r49.zip", StringComparison.OrdinalIgnoreCase) &&
+                !File.Exists(Path.Combine(Path.GetDirectoryName(exe), "libgcc_s_dw2-1.dll")))
+                throw new IOException("The official R49 Win32 ZIP is missing libgcc_s_dw2-1.dll. " +
+                    (Environment.Is64BitOperatingSystem ? "Install R49 Win64 and select it for this program." :
+                    "Select a working Win32 build."));
+        }
+
+        internal const string MountOnly = "Mount only", LoadAndRun = "Load and run", ListDirectory = "List directory";
+
+        internal static string MeatloafStartupScript(Emulator emulator, Profile profile, string startup)
+        {
+            if (string.IsNullOrEmpty(startup) || startup == MountOnly) return null;
+            if (startup != LoadAndRun && startup != ListDirectory)
+                throw new InvalidOperationException("Choose a Meatloaf startup action.");
+            if (emulator?.SupportsIec != true || !emulator.UpstreamOptions || !profile.MeatloafEnabled ||
+                string.IsNullOrWhiteSpace(profile.MeatloafUrl))
+                throw new InvalidOperationException("Automatic Meatloaf startup requires an enabled device and initial HTTP(S) URL.");
+            int device = PeripheralOptions.Id(profile.MeatloafDevice, 10, 15, "Meatloaf");
+            return "LOAD\"$\"," + device.ToString(System.Globalization.CultureInfo.InvariantCulture) +
+                "\n" + (startup == LoadAndRun ? "RUN" : "LIST") + "\n";
+        }
+
+        public static Request PrepareEmulator(Emulator emulator, Profile profile, string workingFolder,
+            string startup, string bootstrapPath, bool validate)
+        {
+            if (emulator == null) throw new InvalidOperationException("Choose an emulator.");
+            if (string.IsNullOrWhiteSpace(workingFolder)) throw new InvalidOperationException("Choose a working folder.");
+            string exe = Path.GetFullPath(emulator.Exe);
+            string directory = Path.GetFullPath(workingFolder.Trim());
+            if (validate)
+            {
+                ValidateExecutable(emulator, exe);
+                CheckPath(directory, "Working folder", true);
+            }
+            var options = Profile.CopyOptions(profile, emulator);
+            // The session folder is not the emulator's install directory. Keep the
+            // bundled stock ROM available even for builds that locate it relative to cwd.
+            if (emulator.UpstreamOptions && string.IsNullOrWhiteSpace(options.Rom) &&
+                !HasExtraOption(options.Extra ?? emulator.Extra, "-rom"))
+            {
+                string bundled = Path.Combine(Path.GetDirectoryName(exe), "rom.bin");
+                if (File.Exists(bundled)) options.Rom = bundled;
+            }
+            string arguments = OptionArguments(emulator, options, directory, validate);
+            if (MeatloafStartupScript(emulator, options, startup) != null)
+            {
+                if (string.IsNullOrWhiteSpace(bootstrapPath))
+                    throw new InvalidOperationException("A Meatloaf startup script path is required.");
+                arguments = "-bas " + Quote(Path.GetFullPath(bootstrapPath)) + (arguments.Length == 0 ? "" : " " + arguments);
+            }
+            return new Request { Action = "Launch", Exe = exe, Arguments = arguments, WorkingDirectory = directory };
+        }
+
+        internal static void WriteMeatloafStartup(Emulator emulator, Profile profile, string startup, string path)
+        {
+            string script = MeatloafStartupScript(emulator, profile, startup);
+            if (script == null) return;
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            if (File.Exists(path))
+            {
+                if (File.ReadAllText(path) != script)
+                    throw new IOException("The recorded Meatloaf startup script was changed. Start a new Run emu session.");
+                return;
+            }
+            using (var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write))
+            using (var writer = new StreamWriter(stream, Encoding.ASCII))
+                writer.Write(script);
         }
 
         public static string OptionArguments(Emulator emulator, Profile profile, string directory = null, bool validate = false)

@@ -15,6 +15,9 @@ namespace CommanderX16
         [DataMember] public DateTime Started;
         [DataMember] public string Name;
         [DataMember] public string Mode;
+        [DataMember(EmitDefaultValue = false)] public bool BareEmulator;
+        [DataMember(EmitDefaultValue = false)] public string MeatloafStartup;
+        [DataMember(EmitDefaultValue = false)] public string EmulatorBootstrap;
         [DataMember(EmitDefaultValue = false)] public string NetworkCard;
         [DataMember(EmitDefaultValue = false)] public string NetworkAccess;
         [DataMember(EmitDefaultValue = false)] public string GopherAddress;
@@ -44,7 +47,7 @@ namespace CommanderX16
             Started.Ticks / TimeSpan.TicksPerMillisecond == other.Started.Ticks / TimeSpan.TicksPerMillisecond &&
             Path == other.Path && Name == other.Name && Command?.Arguments == other.Command?.Arguments;
 
-        public string Source => NetworkCard != null ? "Servers · " + NetworkCard : CatalogId != null ? "X16 Files" : KitPath != null ? "SD Card Kit" : "Local";
+        public string Source => BareEmulator ? "Emulator" : NetworkCard != null ? "Servers · " + NetworkCard : CatalogId != null ? "X16 Files" : KitPath != null ? "SD Card Kit" : "Local";
         public bool CanDownload => CatalogId != null || KitPath != null;
 
         public RunHistoryEntry WithSettings(Emulator emulator, Profile options)
@@ -278,7 +281,7 @@ namespace CommanderX16
             }
             catch (Exception error)
             {
-                historyStatus.Text = "Could not run program";
+                historyStatus.Text = replay.BareEmulator ? "Could not run emulator" : "Could not run program";
                 LauncherDialogs.Message(this, error.Message, "Run from History");
             }
             finally
@@ -305,6 +308,15 @@ namespace CommanderX16
             UpdateHistorySelection();
             try
             {
+                if (replay.BareEmulator)
+                {
+                    var boot = Launch.PrepareEmulator(replay.Emulator, replay.Options, replay.EffectiveCommand?.WorkingDirectory,
+                        replay.MeatloafStartup, replay.EmulatorBootstrap, true);
+                    Launch.WriteMeatloafStartup(replay.Emulator, replay.Options, replay.MeatloafStartup, replay.EmulatorBootstrap);
+                    historyStatus.Text = "Starting emulator…";
+                    await StartPreparedProgram(boot, message => historyStatus.Text = message);
+                    return;
+                }
                 if (!File.Exists(replay.Path))
                 {
                     if (File.Exists(replay.LocalArchive))
@@ -360,7 +372,7 @@ namespace CommanderX16
             }
             catch (Exception error)
             {
-                historyStatus.Text = "Could not run program";
+                historyStatus.Text = replay.BareEmulator ? "Could not run emulator" : "Could not run program";
                 LauncherDialogs.Message(this, error.Message, "Run from History");
             }
             finally

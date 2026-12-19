@@ -25,6 +25,13 @@ namespace CommanderX16
         private readonly string runOnceKitRoot;
         private readonly bool recalledRunOnce;
         private readonly string runOnceSettingsLabel;
+        private readonly bool runningEmulator;
+        private readonly string emuBootstrapPath;
+        private readonly TextBox emuFolder = Entry();
+        private readonly ComboBox meatloafStartup = Combo(Launch.MountOnly, Launch.LoadAndRun, Launch.ListDirectory);
+        private bool LaunchingNow => runOncePath != null || runningEmulator;
+        public string EmuFolder => Path.GetFullPath(emuFolder.Text.Trim());
+        public string EmuStartup => meatloafStartup.SelectedItem as string ?? Launch.MountOnly;
         private readonly ComboBox builds = Combo(), profiles = ProfileCombo();
         private readonly ComboBox cpu = OptionsFor(HardwareOptions.Cpu, HardwareOptions.CpuName);
         private readonly ComboBox mhz = OptionsFor(HardwareOptions.Clock,
@@ -76,7 +83,8 @@ namespace CommanderX16
         public LaunchSettingsForm(Settings settings, string title, Emulator selected, Profile savedOptions,
             ProgramEntry program = null, string profileName = null, string profileId = null, string clearAction = null,
             string runOncePath = null, bool recalledRunOnce = false, string gifDirectory = null, string runOnceKitRoot = null,
-            string runOnceSettingsLabel = null)
+            string runOnceSettingsLabel = null, string runEmuFolder = null, string runEmuStartup = null,
+            string emuBootstrapPath = null)
         {
             this.settings = settings;
             this.program = program;
@@ -88,7 +96,12 @@ namespace CommanderX16
             this.runOnceKitRoot = runOnceKitRoot;
             this.recalledRunOnce = recalledRunOnce;
             this.runOnceSettingsLabel = runOnceSettingsLabel;
-            editingStartDefaults = program == null && !fixedBuild && runOncePath == null;
+            runningEmulator = runEmuFolder != null;
+            this.emuBootstrapPath = emuBootstrapPath;
+            emuFolder.Text = runEmuFolder ?? "";
+            meatloafStartup.SelectedItem = runEmuStartup ?? Launch.MountOnly;
+            if (meatloafStartup.SelectedIndex < 0) meatloafStartup.SelectedIndex = 0;
+            editingStartDefaults = program == null && !fixedBuild && !LaunchingNow;
             this.savedOptions = savedOptions;
             preserveUnassignedOptions = program != null && selected == null && savedOptions != null;
             Text = title;
@@ -122,6 +135,8 @@ namespace CommanderX16
                 AddRow(body, Pair("Program file", new TextBox { Text = runOncePath, ReadOnly = true }));
                 AddRow(body, Pair("Run folder", new TextBox { Text = Path.GetDirectoryName(runOncePath), ReadOnly = true }));
             }
+            if (runningEmulator)
+                AddRow(body, Pair("Working folder", emuFolder, Button("Browse…", () => PickFolder(emuFolder))));
             AddRow(launchFields, Pair("Emulator", builds));
             if (!fixedBuild)
                 AddRow(launchFields, Pair(editingStartDefaults ? "Load settings" : "Prefill from profile", profiles));
@@ -140,7 +155,7 @@ namespace CommanderX16
             AddRow(hardwareOutput, Pair("HostFS device (blank = 8)", hostDevice));
             AddRow(hardwareOutput, noHostFs);
             AddRow(hardwareOutput, Pair("ROM", rom, Button("Browse…", PickRom)));
-            if (runOncePath == null) AddRow(hardwareOutput, autorun);
+            if (!LaunchingNow) AddRow(hardwareOutput, autorun);
             columns.ColumnCount = 2;
             columns.RowCount = 1;
             columns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 48));
@@ -174,6 +189,7 @@ namespace CommanderX16
             AddRow(meatloafFields, Pair("Local file root", meatloafRoot, Button("Browse…",()=>PickFolder(meatloafRoot))));
             AddRow(meatloafFields, Pair("PETSGI preset",meatloafPreset));
             AddRow(meatloafFields, Pair("Initial HTTP(S) URL", meatloafUrl));
+            if (runningEmulator) AddRow(meatloafFields, Pair("On startup", meatloafStartup));
             AddRow(meatloafFields, meatloafReadOnly);
             meatloafFields.Margin=new Padding(10,0,0,0);
             iecColumns.Controls.Add(iecDisk,0,0);
@@ -184,18 +200,20 @@ namespace CommanderX16
             AddRow(launchFields,tabs,SizeType.Absolute,340);
             AddRow(launchFields, Pair("Extra arguments", extra));
             AddRow(body, launchFields);
-            AddRow(body, new Label { Text = program == null && runOncePath == null ? "Arguments preview" : "Command preview", AutoSize = true });
+            AddRow(body, new Label { Text = program == null && !LaunchingNow ? "Arguments preview" : "Command preview", AutoSize = true });
             AddRow(body, preview, SizeType.Absolute, 54);
 
             var cancel = Button("Cancel");
             cancel.DialogResult = DialogResult.Cancel;
-            confirm = Button(runOncePath == null ? "Save" : "Run", Confirm);
+            confirm = Button(LaunchingNow ? "Run" : "Save", Confirm);
             var actions = clearAction == null ? Flow(confirm, cancel)
                 : Flow(confirm, Button(clearAction, () => DialogResult = DialogResult.Abort), cancel);
             AddConfigurationContent(this, body, actions);
             AcceptButton = confirm;
             CancelButton = cancel;
 
+            emuFolder.TextChanged += (sender, args) => UpdatePreview();
+            meatloafStartup.SelectedIndexChanged += (sender, args) => UpdatePreview();
             name.TextChanged += (sender, args) => UpdatePreview();
             prgPath.TextChanged += (sender, args) => UpdatePreview();
             startDefaults.CheckedChanged += (sender, args) =>
@@ -205,8 +223,8 @@ namespace CommanderX16
             };
             launchFields.Enabled = !UseStartDefaults;
 
-            var available = settings.Emulators.Where(emulator => runOncePath == null || File.Exists(emulator.Exe)).ToList();
-            if (runOnceSettingsLabel != null)
+            var available = settings.Emulators.Where(emulator => !LaunchingNow || File.Exists(emulator.Exe)).ToList();
+            if (runOnceSettingsLabel != null && selected != null)
             {
                 int recorded = available.FindIndex(emulator => emulator.Id == selected.Id);
                 if (recorded >= 0) available[recorded] = selected;
@@ -267,6 +285,7 @@ namespace CommanderX16
             foreach(var field in new Control[]{meatloafDevice,meatloafRoot,meatloafUrl,meatloafPreset})
                 field.Parent.Enabled=meat;
             meatloafReadOnly.Enabled=meat;
+            if (runningEmulator) meatloafStartup.Parent.Enabled=meat;
             string clock=advanced.Checked && advancedClock.Text.Trim().Length>0 ? advancedClock.Text.Trim() : Value(mhz);
             iecWriteback.Parent.Enabled=disk && (clock=="2" || iecWriteback.Text.Trim().Length>0);
             iecTrace.Parent.Enabled=disk||meat;
@@ -310,7 +329,7 @@ namespace CommanderX16
 
         private void LoadBuild()
         {
-            RefreshProfiles(preferDefault: !((editingStartDefaults || runOncePath != null) && HasSavedSettings));
+            RefreshProfiles(preferDefault: !((editingStartDefaults || LaunchingNow) && HasSavedSettings));
             if (preserveUnassignedOptions && Emulator != null)
             {
                 preserveUnassignedOptions = false;
@@ -365,7 +384,7 @@ namespace CommanderX16
                     arguments = Launch.RemoveCalypsoCardOption(arguments, out var suppliedCalypso);
                     calypso = calypso ?? suppliedCalypso;
                 }
-                return (snapshot.Cpu, snapshot.Mhz, snapshot.Ram, snapshot.Scale, runOncePath != null || snapshot.AutoRun, snapshot.Fullscreen,
+                return (snapshot.Cpu, snapshot.Mhz, snapshot.Ram, snapshot.Scale, LaunchingNow || snapshot.AutoRun, snapshot.Fullscreen,
                     snapshot.Gif?.Trim() ?? "", snapshot.Rom.Trim(), snapshot.SdCard?.Trim() ?? "",
                     snapshot.FsRoot?.Trim() ?? "", arguments, serial, address, calypso,
                     snapshot.SerialPortBMode, snapshot.SerialPortBTarget, snapshot.LegacySerial, snapshot.DisableHostFs, snapshot.HostFsDevice,
@@ -564,7 +583,7 @@ namespace CommanderX16
             using (var dialog = new SaveFileDialog
             {
                 Filter = "GIF recording (*.gif)|*.gif", DefaultExt = "gif",
-                InitialDirectory = gifDirectory ?? Path.GetDirectoryName(runOncePath ?? program?.Path) ?? "",
+                InitialDirectory = runningEmulator ? emuFolder.Text : gifDirectory ?? Path.GetDirectoryName(runOncePath ?? program?.Path) ?? "",
                 OverwritePrompt = false
             })
                 if (dialog.ShowDialog(this) == DialogResult.OK) gif.Text = dialog.FileName;
@@ -578,7 +597,7 @@ namespace CommanderX16
             options.Ram = advanced.Checked && advancedRam.Text.Trim().Length != 0
                 ? advancedRam.Text.Trim() : Value(ram);
             options.Scale = Value(scale);
-            options.AutoRun = runOncePath != null || autorun.Checked;
+            options.AutoRun = !runningEmulator && (runOncePath != null || autorun.Checked);
             options.Fullscreen = fullscreen.Checked;
             options.Gif = gif.Text.Trim();
             options.Extra = extra.Text.Trim();
@@ -629,7 +648,20 @@ namespace CommanderX16
             try
             {
                 ReadOptions();
-                if (runOncePath != null)
+                if (runningEmulator)
+                {
+                    if (!(Emulator?.SupportsIec == true && options.MeatloafEnabled) && EmuStartup != Launch.MountOnly)
+                    {
+                        loading = true;
+                        meatloafStartup.SelectedIndex = 0;
+                        loading = false;
+                    }
+                    var request = Launch.PrepareEmulator(Emulator, options, emuFolder.Text, EmuStartup, emuBootstrapPath, false);
+                    preview.Text = CommandPreview(request);
+                    string script = Launch.MeatloafStartupScript(Emulator, options, EmuStartup);
+                    if (script != null) preview.AppendText(Environment.NewLine + script.Trim().Replace("\n", " : "));
+                }
+                else if (runOncePath != null)
                     preview.Text = CommandPreview(Launch.Prepare(Emulator, options, runOncePath, false, runOnceKitRoot, gifDirectory));
                 else if (program != null)
                 {
@@ -668,7 +700,7 @@ namespace CommanderX16
                 name.SelectAll();
                 return;
             }
-            if (program == null && !builds.Enabled && (EntryName.Length == 0 || settings.Profiles.Any(profile =>
+            if (!LaunchingNow && program == null && !builds.Enabled && (EntryName.Length == 0 || settings.Profiles.Any(profile =>
                 profile.Id != profileId && profile.EmulatorId == Emulator.Id && Same(profile.Name, EntryName))))
             {
                 LauncherDialogs.Message(this, EntryName.Length == 0 ? "Enter a profile name." :

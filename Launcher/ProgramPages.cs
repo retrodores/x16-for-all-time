@@ -38,7 +38,7 @@ namespace CommanderX16
         private string gifEntryId;
         private readonly Button browseGif = Button("Browse…");
         private readonly Button startDefaults = Button("Favorites defaults…");
-        private readonly Button runLocal = Button("Run once…");
+        private readonly Button runLocal = Button("Run once…"), runEmu = Button("Run emu…");
         private readonly Label launchConfiguration = new Label { AutoSize = true };
         private readonly Button duplicate = Button("Duplicate entry…"),
             removeProgram = Button("Delete files…");
@@ -118,6 +118,7 @@ namespace CommanderX16
                     Attempt(() => store.Save(settings => settings.RunOnceLocalFolder = folder));
                 await RunLocalProgram(path);
             };
+            runEmu.Click += async (sender, args) => await RunEmulator();
             startDefaults.Click += (sender, args) => Attempt(EditStartDefaults);
             editProgram.Click += (sender, args) => Attempt(() => EditLaunchSettings(SelectedProgram));
             copy.Click += (sender, args) => Attempt(CopyPreview);
@@ -642,7 +643,7 @@ namespace CommanderX16
             run.Text = (options?.AutoRun == true ? "Run " : "Load ") + programType;
             saveGif.Enabled = !launching && program != null;
             gifFile.Enabled = browseGif.Enabled = saveGif.Enabled && saveGif.Checked;
-            startDefaults.Enabled = runLocal.Enabled = !launching && store.Data.Emulators.Count != 0;
+            startDefaults.Enabled = runLocal.Enabled = runEmu.Enabled = !launching && store.Data.Emulators.Count != 0;
             launchConfiguration.Text = emulator == null ? "Command preview" :
                 (program.EmulatorId == emulator.Id ? "PRG settings" : "Favorites defaults") + " · " + emulator.Name;
             editProgram.Enabled = duplicate.Enabled = !launching && program != null;
@@ -730,6 +731,77 @@ namespace CommanderX16
             {
                 launching = false;
                 launchActivity.Hide();
+                RefreshPreview();
+            }
+        }
+
+        private async Task RunEmulator()
+        {
+            if (launching) return;
+            Request request = null;
+            try
+            {
+                launching = true;
+                RefreshPreview();
+                string defaultFolder = Path.Combine(RunFoldersRoot, "Emulator sessions");
+                var emulator = store.Data.FindEmulator(store.Data.RunEmuEmulatorId);
+                var options = store.Data.RunEmuOptions;
+                bool recalled = options != null && File.Exists(emulator?.Exe);
+                if (!recalled)
+                {
+                    emulator = File.Exists(SelectedEmulator?.Exe) ? SelectedEmulator :
+                        store.Data.Emulators.FirstOrDefault(build => File.Exists(build.Exe));
+                    options = store.Data.DefaultProfile(emulator);
+                }
+                if (emulator == null) throw new InvalidOperationException(MissingLaunchSetup());
+                string folder = store.Data.RunEmuFolder ?? defaultFolder;
+                string startup = recalled ? store.Data.RunEmuStartup : Launch.MountOnly;
+                string bootstrap = Path.Combine(NewRunDirectory(RunFoldersRoot, "Meatloaf startup"), "startup.bas");
+                using (var dialog = new LaunchSettingsForm(store.Data, "Run emu", emulator, options,
+                    runOnceSettingsLabel: recalled ? "Last Run emu settings" : null,
+                    runEmuFolder: folder, runEmuStartup: startup, emuBootstrapPath: bootstrap))
+                {
+                    if (LauncherDialogs.Show(dialog, this) != DialogResult.OK) return;
+                    emulator = dialog.Emulator;
+                    options = Profile.Snapshot(dialog.Options, emulator);
+                    folder = dialog.EmuFolder;
+                    startup = dialog.EmuStartup;
+                }
+                if (Same(Path.GetFullPath(defaultFolder), folder)) Directory.CreateDirectory(folder);
+                request = Launch.PrepareEmulator(emulator, options, folder, startup, bootstrap, true);
+                Launch.WriteMeatloafStartup(emulator, options, startup, bootstrap);
+                var entry = new RunHistoryEntry
+                {
+                    Name = startup == Launch.MountOnly ? emulator.Name : "Meatloaf · " + startup,
+                    Mode = "Run emu", BareEmulator = true, MeatloafStartup = startup,
+                    EmulatorBootstrap = startup == Launch.MountOnly ? null : bootstrap
+                };
+                launchStatus.Text = "Starting emulator…";
+                await StartPreparedProgram(request, message => launchStatus.Text = message, entry: entry.WithSettings(emulator, options));
+                try
+                {
+                    store.Save(settings =>
+                    {
+                        settings.RunEmuEmulatorId = emulator.Id;
+                        settings.RunEmuOptions = options;
+                        settings.RunEmuFolder = folder;
+                        settings.RunEmuStartup = startup;
+                    });
+                }
+                catch (Exception error)
+                {
+                    launchStatus.Text = "Emulator launched. Could not remember the Run emu settings.";
+                    LauncherDialogs.Message(this, error.Message, "Run emu settings");
+                }
+            }
+            catch (Exception error)
+            {
+                launchStatus.Text = "Run emu failed";
+                LauncherDialogs.Message(this, error.Message + (request == null ? "" : Environment.NewLine + CommandPreview(request)), "Run emu");
+            }
+            finally
+            {
+                launching = false;
                 RefreshPreview();
             }
         }
