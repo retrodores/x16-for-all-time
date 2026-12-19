@@ -24,7 +24,8 @@ Put $emu SerialOverlayVersion '0.5.0'
 $settings.EnsureDefaultProfiles()
 $ctor=$fType.GetConstructor([type[]]@($sType,[string],$eType,$pType,$a.GetType('CommanderX16.ProgramEntry'),[string],[string],[string],[string],[bool],[string],[string],[string],[string],[string],[string]))
 function Open-Dialog($build,$profile) {
-    $ctor.Invoke([object[]]@($settings,'Emu only',$build,$profile,$null,$null,$null,$null,$null,$false,$null,$null,$null,$Output,'Mount only',(Join-Path $Output 'startup.bas')))
+    $source = if ($null -ne $profile) { $profile.PSObject.BaseObject } else { $null }
+    $ctor.Invoke([object[]]@($settings.PSObject.BaseObject,[string]'Emu only',$build.PSObject.BaseObject,$source,$null,$null,$null,$null,$null,$false,$null,$null,$null,[string]$Output,[string]'Mount only',[string](Join-Path $Output 'startup.bas')))
 }
 function Shot($form,$name) {
     $bitmap=[Drawing.Bitmap]::new($form.Width,$form.Height)
