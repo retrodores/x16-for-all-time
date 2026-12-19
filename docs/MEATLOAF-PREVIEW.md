@@ -17,13 +17,21 @@ default. The stable overlay and original firmware remain separate.
   `LOAD"NOW.PRG",10`, RUN, then `LOAD"HELLO.PRG",10`). A one-off absolute
   URL or ML: LOAD leaves the mounted directory unchanged; use the command
   channel's CD: command to change the mount.
+- For the live X16 Files directory, use the **X16FILES (ML:)** preset
+  or the URL `https://x16files.com/ml/`. Commas in absolute URLs are
+  preserved. The current `/ml/L,.php` page does not return a valid CBM
+  directory stream (the lowercase route emits a PHP warning after the
+  directory header). Do not silently rewrite user-supplied URLs.
 - Optional IEC network device 16, connected TCP/basic Telnet/UDP and SRQ.
 - X16 terminal preset starts bundled PTERM-X16.PRG; it does not discard the
   selected startup directory. It is an X16-native application, not the C64
   PTERM binary.
-- Actual ESP32 firmware is not an integrated emulator backend. A separate
-  Linux firmware boot and GPIO probe is documented in the overlay.
-  The firmware image and 1571 burst controls remain unavailable.
+- Actual ESP32 firmware is not a usable or supported emulator backend.
+  The isolated Linux research build can communicate with the original
+  firmware over IEC, but integrated directory, timing, networking and
+  Windows runtime validation are incomplete. The firmware backend and
+  1571 burst controls remain unavailable.
+  [Research notes](https://github.com/oodler577/x16-emulator/blob/research/meatloaf-firmware-runtime/docs/MEATLOAF-FIRMWARE.md).
 
 Use with trusted programs. Native Meatloaf read-only protects file and HTTP
 writes only, not socket sends. No ROM or original firmware is bundled.
