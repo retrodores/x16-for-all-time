@@ -64,7 +64,7 @@ namespace CommanderX16
         private readonly Label driveHint = new Label {AutoSize=true};
         private readonly Label writebackHint = new Label {AutoSize=true};
         private readonly Label meatloafHint = new Label {AutoSize=true};
-        private readonly Label startupHint = new Label {AutoSize=true};
+        private readonly Label startupPreview = new Label {AutoSize=true};
         private readonly Label effective = new Label {AutoSize=true};
         private readonly ErrorProvider errors = new ErrorProvider {BlinkStyle=ErrorBlinkStyle.NeverBlink};
         private bool applyingPreset;
@@ -77,7 +77,7 @@ namespace CommanderX16
         private readonly Label iecSupport = new Label {AutoSize=true};
         private readonly CheckBox autorun = new CheckBox { Text = "Run after loading", AutoSize = true };
         private readonly TableLayoutPanel hardware = Table(), hardwareOutput = Table(), advancedFields = Table();
-        private readonly TextBox preview = new TextBox { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, WordWrap = false, ScrollBars = ScrollBars.Both };
+        private readonly TextBox preview = new TextBox { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, WordWrap = true, ScrollBars = ScrollBars.Vertical };
         private readonly Button confirm;
         private Profile options;
         private bool loading;
@@ -188,14 +188,23 @@ namespace CommanderX16
             meatloafUrl.AccessibleName = "Initial HTTP(S) URL";
             AddRow(urlRow, meatloafUrl);
             AddRow(meatloafFields,urlRow);
-            AddRow(meatloafFields, Pair("On startup", meatloafStartup));
-            AddRow(meatloafFields, startupHint);
+            AddRow(meatloafFields, TwoFields(Pair("On startup", meatloafStartup), meatloafReadOnly));
             AddRow(meatloafFields, Pair("Local file root", meatloafRoot, Button("Browse…",()=>PickFolder(meatloafRoot))));
-            AddRow(meatloafFields, meatloafReadOnly);
             AddRow(meatloafFields, meatloafHint);
             AddRow(iec, meatloafFields);
-            AddRow(iecDisk, iecEnabled);
-            AddRow(iecDisk, TwoFields(Pair("Device (8–11)", iecDevice, Button("Find free ID",()=>PickFreeDevice(false))), Pair("Drive model", iecModel)));
+            var diskHeader=Table();
+            diskHeader.ColumnCount=3;
+            diskHeader.RowCount=1;
+            diskHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,23));
+            diskHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,47));
+            diskHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,30));
+            iecEnabled.Anchor=AnchorStyles.Left;
+            diskHeader.Controls.Add(iecEnabled,0,0);
+            diskHeader.Controls.Add(Pair("Device (8–11)", iecDevice, Button("Find free ID",()=>PickFreeDevice(false))),1,0);
+            var modelPair=Pair("Model",iecModel);
+            modelPair.ColumnStyles[0].Width=60;
+            diskHeader.Controls.Add(modelPair,2,0);
+            AddRow(iecDisk,diskHeader);
             AddRow(iecDisk, Pair("D64 image", iecImage, Button("Browse…",()=>PickFile(iecImage,"D64 images (*.d64)|*.d64"))));
             AddRow(iecDisk, Pair("Drive DOS ROM", iecRom, Button("Browse…",()=>PickFile(iecRom,"ROM images (*.rom;*.bin)|*.rom;*.bin|All files (*.*)|*.*"))));
             AddRow(iecDisk,driveHint);
@@ -221,18 +230,19 @@ namespace CommanderX16
             ClientSizeChanged += (sender,args) =>
             {
                 float dpi=DeviceDpi/96f;
-                tabRow.Height = Math.Max(270*dpi,ClientSize.Height-290*dpi);
+                tabRow.Height = Math.Max(250*dpi,ClientSize.Height-295*dpi);
             };
             AddRow(body, launchFields);
             AddRow(body,effective);
             WrapText(effective,body);
             WrapText(iecSupport,iec);
             WrapText(meatloafHint,meatloafFields);
-            WrapText(startupHint,meatloafFields);
+            WrapText(startupPreview,body);
             WrapText(writebackHint,advancedPage);
             WrapText(driveHint,iecDisk);
-            AddRow(body, new Label { Text = program == null && !LaunchingNow ? "Arguments preview" : "Command preview and startup", AutoSize = true });
-            AddRow(body, preview, SizeType.Absolute, 76);
+            AddRow(body, startupPreview);
+            AddRow(body, new Label { Text = program == null && !LaunchingNow ? "Arguments preview" : "Command preview", AutoSize = true });
+            AddRow(body, preview, SizeType.Absolute, 64);
 
             var cancel = Button("Cancel");
             cancel.DialogResult = DialogResult.Cancel;
@@ -346,11 +356,10 @@ namespace CommanderX16
                 field.Parent.Enabled=meat;
             meatloafReadOnly.Enabled=meat;
             meatloafStartup.Parent.Enabled=meat && runningEmulator;
-            startupHint.Text=!runningEmulator ? "Automatic URL startup is available in Emu only." :
-                !meat ? "Enable Meatloaf to use URL startup." : "";
             meatloafHint.Text=!meat ? "Enable Meatloaf to use its settings. Saved values are retained." :
                 meatloafReadOnly.Checked ? "Guest HTTP(S) reads work. Local writes and HTTP POST/PUT are disabled." :
                 "Guest HTTP(S) access and HTTP POST/PUT are enabled. Local writes require a local file root.";
+            if (!runningEmulator && meat) meatloafHint.Text += " URL startup is available in Emu only.";
             string clock=advanced.Checked && advancedClock.Text.Trim().Length>0 ? advancedClock.Text.Trim() : Value(mhz);
             driveHint.Text = !disk ? "Attach a drive to use a D64." : writebackEnabled.Checked ? "Writable copy configured in Advanced." : "Read-only D64. Configure a new writable copy in Advanced." ;
             writebackEnabled.Enabled=disk && (clock=="2" || writebackEnabled.Checked);
@@ -752,6 +761,7 @@ namespace CommanderX16
             if (loading || importingProgram) return;
             confirm.Enabled = false;
             errors.Clear();
+            startupPreview.Text=runningEmulator ? "Startup BASIC: none (mount only)" : "";
             UpdatePeripheralControls();
             try
             {
@@ -768,7 +778,10 @@ namespace CommanderX16
                     var request = Launch.PrepareEmulator(Emulator, options, emuFolder.Text, EmuStartup, emuBootstrapPath, false);
                     preview.Text = CommandPreview(request);
                     string script = Launch.MeatloafStartupScript(Emulator, options, EmuStartup);
-                    if (script != null) preview.AppendText(Environment.NewLine + script.Trim().Replace("\n", Environment.NewLine));
+                    if (script != null)
+                        startupPreview.Text="Startup BASIC: " + script.Trim().Replace("\n", "    then    ");
+                    preview.SelectionStart=0;
+                    preview.ScrollToCaret();
                 }
                 else if (runOncePath != null)
                     preview.Text = CommandPreview(Launch.Prepare(Emulator, options, runOncePath, false, runOnceKitRoot, gifDirectory));

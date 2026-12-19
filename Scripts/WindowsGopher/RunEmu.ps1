@@ -154,7 +154,7 @@ try {
             [Windows.Forms.Application]::DoEvents()
             $type.GetField('meatloafStartup',$flags).GetValue($dialog).SelectedItem = 'Load and run'
             $preview = $type.GetField('preview',$flags).GetValue($dialog).Text
-            if (!$preview.Contains($url) -or $preview -notmatch 'LOAD"\$",12') { throw "Wrong dialog preview: $preview" }
+            if (!$preview.Contains($url) -or $type.GetField('startupPreview',$flags).GetValue($dialog).Text -notmatch 'LOAD"\$",12') { throw "Wrong dialog preview: $preview" }
             $confirm = $type.GetField('confirm',$flags).GetValue($dialog)
             if (!$confirm.Enabled -or $confirm.Text -ne 'Run') { throw 'Emu only dialog cannot run.' }
             $type.GetMethod('Confirm',$flags).Invoke($dialog,$null)

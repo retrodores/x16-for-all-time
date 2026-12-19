@@ -46,6 +46,7 @@ try {
     $startup=F $form meatloafStartup
     $confirm=F $form confirm
     $preview=F $form preview
+    $basic=F $form startupPreview
     $tab=$enabled
     while($tab -and $tab.GetType().Name -ne 'TabControl') {$tab=$tab.Parent}
     Need ($null -ne $tab) 'Missing launch tabs.'
@@ -56,7 +57,7 @@ try {
     Need ($url.Width -ge $tab.ClientSize.Width * 0.75) "URL width $($url.Width), tab $($tab.ClientSize.Width)"
     $preset.SelectedIndex=4
     $startup.SelectedItem='Load and run'
-    Need ($preview.Text -match 'conference.cgi/HELLO.PRG' -and $preview.Text -match 'LOAD"\$",10') 'Hello World preset failed.'
+    Need ($preview.Text -match 'conference.cgi/HELLO.PRG' -and $basic.Text -match 'LOAD"\$",10') 'Hello World preset failed.'
     Shot $form 'iec.png'
     $unit.Text='8'
     Need (!$confirm.Enabled) 'Device 8 conflict not rejected.'
@@ -70,7 +71,7 @@ try {
     Need ($url.Visible -and !$url.Enabled -and $url.Text -ceq $custom) 'Dormant URL hidden or lost.'
     Need ($startup.SelectedItem -eq 'Load and run' -and $preview.Text -notmatch '-meatloaf|-bas ') 'Disabled startup leaked into invocation.'
     $enabled.Checked=$true
-    Need ($preview.Text -match 'LOAD"\$",12') 'Startup was not restored.'
+    Need ($basic.Text -match 'LOAD"\$",12') 'Startup was not restored.'
     $tab.SelectedIndex=3
     [Windows.Forms.Application]::DoEvents()
     $clock=F $form advancedClock
