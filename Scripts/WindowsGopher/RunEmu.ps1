@@ -6,15 +6,15 @@ $launch = $Assembly.GetType('CommanderX16.Launch', $true)
 $profileType = $Assembly.GetType('CommanderX16.Profile', $true)
 $storeType = $Assembly.GetType('CommanderX16.SettingsStore', $true)
 $formType = $Assembly.GetType('CommanderX16.MainForm', $true)
-function Set-Field($obj, $name, $value) { $obj.GetType().GetField($name,$flags).SetValue($obj,$value) }
+function Set-Field($obj, $name, $value) { $obj.GetType().GetField($name,$flags).SetValue($obj,$value.PSObject.BaseObject) }
 function Get-Field($obj, $name) { $obj.GetType().GetField($name,$flags).GetValue($obj) }
 function Make-Request($profile,$startup,$scriptPath) {
     $launch.GetMethod('PrepareEmulator',$staticFlags).Invoke($null,
-        [object[]]@($Emulator,$profile,$folder,$startup,$scriptPath,$true))
+        [object[]]@($Emulator.PSObject.BaseObject,$profile.PSObject.BaseObject,[string]$folder,[string]$startup,[string]$scriptPath,$true))
 }
 function Write-Bootstrap($profile,$startup,$scriptPath) {
     $null = $launch.GetMethod('WriteMeatloafStartup',$staticFlags).Invoke($null,
-        [object[]]@($Emulator,$profile,$startup,$scriptPath))
+        [object[]]@($Emulator.PSObject.BaseObject,$profile.PSObject.BaseObject,[string]$startup,[string]$scriptPath))
 }
 function Need($condition,$message) { if (!$condition) { throw $message } }
 $folder = Join-Path $State 'Selected working folder'
@@ -141,7 +141,7 @@ try {
     Need ($saved.History.Count -eq 1 -and $saved.History[0].BareEmulator -and !$saved.History[0].Path -and $saved.History[0].Command.WorkingDirectory -eq $folder) 'Standalone History entry missing.'
     $entry = (Get-Field ($storeType.GetProperty('Data').GetValue($store)) History)[0]
     $beforeReplay = @(Get-Process x16emu -ErrorAction SilentlyContinue | ForEach-Object Id)
-    $replay = $formType.GetMethod('ReplayHistory',$flags).Invoke($form,[object[]]@($entry))
+    $replay = $formType.GetMethod('ReplayHistory',$flags).Invoke($form,[object[]]@($entry.PSObject.BaseObject))
     $deadline = [DateTime]::UtcNow.AddSeconds(20)
     while (!$replay.IsCompleted -and [DateTime]::UtcNow -lt $deadline) {
         [Windows.Forms.Application]::DoEvents()
