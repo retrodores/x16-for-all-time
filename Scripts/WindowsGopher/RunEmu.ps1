@@ -100,7 +100,7 @@ try {
     [Windows.Forms.Application]::DoEvents()
     $button = Get-Field $form runEmu
     $local = Get-Field $form runLocal
-    Need ($button.Text -eq 'Run emu…' -and $button.Enabled -and $button.Parent -eq $local.Parent -and $button.Left -gt $local.Left) 'Header Run emu button not adjacent.'
+    Need ($button.Text -eq 'Emu only…' -and $button.Enabled -and $button.Parent -eq $local.Parent -and $button.Left -gt $local.Left) 'Header Emu only button not adjacent.'
     $probe = @{ Error=$null; Seen=$false; Deadline=[DateTime]::UtcNow.AddSeconds(15) }
     $timer = [Windows.Forms.Timer]::new()
     $timer.Interval = 100
@@ -121,14 +121,42 @@ try {
             $probe.Seen = $true
             $type = $dialog.GetType()
             $type.GetField('emuFolder',$flags).GetValue($dialog).Text = $folder
-            $type.GetField('meatloafEnabled',$flags).GetValue($dialog).Checked = $true
-            $type.GetField('meatloafDevice',$flags).GetValue($dialog).Text = '12'
-            $type.GetField('meatloafUrl',$flags).GetValue($dialog).Text = $url
+            $enabled = $type.GetField('meatloafEnabled',$flags).GetValue($dialog)
+            $device = $type.GetField('meatloafDevice',$flags).GetValue($dialog)
+            $urlBox = $type.GetField('meatloafUrl',$flags).GetValue($dialog)
+            $preset = $type.GetField('meatloafPreset',$flags).GetValue($dialog)
+            $startupBox = $type.GetField('meatloafStartup',$flags).GetValue($dialog)
+            $tab = $enabled
+            while ($tab -and $tab.GetType().Name -ne 'TabControl') { $tab = $tab.Parent }
+            if (!$tab -or (($tab.TabPages | ForEach-Object Text) -join '|') -ne 'System|Network|IEC|Advanced') { throw 'Unexpected launch settings tabs.' }
+            $tab.SelectedIndex = 2
+            [Windows.Forms.Application]::DoEvents()
+            if (!$enabled.Checked) { throw 'Meatloaf must default on for a fresh supported profile.' }
+            if ($urlBox.Width -lt ($tab.ClientSize.Width * 0.75)) { throw "URL field too narrow: $($urlBox.Width) vs $($tab.ClientSize.Width)" }
+            $preset.SelectedIndex = 2
+            $urlBox.Text = $url
+            $device.Text = '12'
+            if ($urlBox.Text -cne $url -or $preset.SelectedIndex -ne 0) { throw 'Custom URL was overwritten by preset.' }
+            $device.Text = '8'
+            if ($type.GetField('confirm',$flags).GetValue($dialog).Enabled) { throw 'HostFS conflict did not block Run.' }
+            $device.Text = '12'
+            $startupBox.SelectedItem = 'Load and run'
+            $enabled.Checked = $false
+            if (!$urlBox.Visible -or $urlBox.Enabled -or $urlBox.Text -cne $url -or $startupBox.SelectedItem -ne 'Load and run') { throw 'Disabled Meatloaf controls hid or lost values.' }
+            $disabledPreview = $type.GetField('preview',$flags).GetValue($dialog).Text
+            if ($disabledPreview -match '-meatloaf|-bas ') { throw "Disabled device leaked arguments: $disabledPreview" }
+            $enabled.Checked = $true
+            $tab.SelectedIndex = 3
+            [Windows.Forms.Application]::DoEvents()
+            $clock = $type.GetField('advancedClock',$flags).GetValue($dialog)
+            if (!$clock.Visible -or $clock.Enabled) { throw 'Advanced override must be visible and gray.' }
+            $tab.SelectedIndex = 2
+            [Windows.Forms.Application]::DoEvents()
             $type.GetField('meatloafStartup',$flags).GetValue($dialog).SelectedItem = 'Load and run'
             $preview = $type.GetField('preview',$flags).GetValue($dialog).Text
             if (!$preview.Contains($url) -or $preview -notmatch 'LOAD"\$",12') { throw "Wrong dialog preview: $preview" }
             $confirm = $type.GetField('confirm',$flags).GetValue($dialog)
-            if (!$confirm.Enabled -or $confirm.Text -ne 'Run') { throw 'Run emu dialog cannot run.' }
+            if (!$confirm.Enabled -or $confirm.Text -ne 'Run') { throw 'Emu only dialog cannot run.' }
             $type.GetMethod('Confirm',$flags).Invoke($dialog,$null)
         } catch {
             $probe.Error = $_.Exception.Message
@@ -138,7 +166,7 @@ try {
     $timer.add_Tick($handler)
     $timer.Start()
     try { $button.PerformClick() } finally { $timer.Stop(); $timer.Dispose() }
-    Need ($probe.Seen -and !$probe.Error) "Run emu dialog failed: $($probe.Error)"
+    Need ($probe.Seen -and !$probe.Error) "Emu only dialog failed: $($probe.Error)"
     $deadline = [DateTime]::UtcNow.AddSeconds(20)
     $saved = $null
     do {
@@ -147,7 +175,7 @@ try {
         if ($saved.History.Count -ge 1 -and $saved.RunEmuStartup -eq 'Load and run') { break }
         Start-Sleep -Milliseconds 100
     } while ([DateTime]::UtcNow -lt $deadline)
-    Need ($saved.RunEmuFolder -eq $folder -and $saved.RunEmuStartup -eq 'Load and run' -and $saved.RunEmuOptions.MeatloafUrl -ceq $url) 'Run emu did not persist independent settings.'
+    Need ($saved.RunEmuFolder -eq $folder -and $saved.RunEmuStartup -eq 'Load and run' -and $saved.RunEmuOptions.MeatloafUrl -ceq $url) 'Emu only did not persist independent settings.'
     Need ($saved.RunOnceEmulatorId -eq 'unrelated-run-once' -and $saved.RunOnceLocalFolder -eq 'C:\Unchanged') 'Run once settings were changed.'
     Need ($saved.History.Count -eq 1 -and $saved.History[0].BareEmulator -and !$saved.History[0].Path -and $saved.History[0].Command.WorkingDirectory -eq $folder) 'Standalone History entry missing.'
     $entry = (Get-Field ($storeType.GetProperty('Data').GetValue($store)) History)[0]

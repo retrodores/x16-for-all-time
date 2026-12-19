@@ -38,7 +38,7 @@ namespace CommanderX16
         private string gifEntryId;
         private readonly Button browseGif = Button("Browse…");
         private readonly Button startDefaults = Button("Favorites defaults…");
-        private readonly Button runLocal = Button("Run once…"), runEmu = Button("Run emu…");
+        private readonly Button runLocal = Button("Run once…"), runEmu = Button("Emu only…");
         private readonly Label launchConfiguration = new Label { AutoSize = true };
         private readonly Button duplicate = Button("Duplicate entry…"),
             removeProgram = Button("Delete files…");
@@ -756,9 +756,10 @@ namespace CommanderX16
                 if (emulator == null) throw new InvalidOperationException(MissingLaunchSetup());
                 string folder = store.Data.RunEmuFolder ?? defaultFolder;
                 string startup = recalled ? store.Data.RunEmuStartup : Launch.MountOnly;
+                string rememberedStartup = startup;
                 string bootstrap = Path.Combine(NewRunDirectory(RunFoldersRoot, "Meatloaf startup"), "startup.bas");
-                using (var dialog = new LaunchSettingsForm(store.Data, "Run emu", emulator, options,
-                    runOnceSettingsLabel: recalled ? "Last Run emu settings" : null,
+                using (var dialog = new LaunchSettingsForm(store.Data, "Emu only", emulator, options,
+                    runOnceSettingsLabel: recalled ? "Last Emu only settings" : null,
                     runEmuFolder: folder, runEmuStartup: startup, emuBootstrapPath: bootstrap))
                 {
                     if (LauncherDialogs.Show(dialog, this) != DialogResult.OK) return;
@@ -766,6 +767,7 @@ namespace CommanderX16
                     options = Profile.Snapshot(dialog.Options, emulator);
                     folder = dialog.EmuFolder;
                     startup = dialog.EmuStartup;
+                    rememberedStartup = dialog.RememberedEmuStartup;
                 }
                 if (Same(Path.GetFullPath(defaultFolder), folder)) Directory.CreateDirectory(folder);
                 request = Launch.PrepareEmulator(emulator, options, folder, startup, bootstrap, true);
@@ -773,7 +775,7 @@ namespace CommanderX16
                 var entry = new RunHistoryEntry
                 {
                     Name = startup == Launch.MountOnly ? emulator.Name : "Meatloaf · " + startup,
-                    Mode = "Run emu", BareEmulator = true, MeatloafStartup = startup,
+                    Mode = "Emu only", BareEmulator = true, MeatloafStartup = startup,
                     EmulatorBootstrap = startup == Launch.MountOnly ? null : bootstrap
                 };
                 launchStatus.Text = "Starting emulator…";
@@ -785,19 +787,19 @@ namespace CommanderX16
                         settings.RunEmuEmulatorId = emulator.Id;
                         settings.RunEmuOptions = options;
                         settings.RunEmuFolder = folder;
-                        settings.RunEmuStartup = startup;
+                        settings.RunEmuStartup = rememberedStartup;
                     });
                 }
                 catch (Exception error)
                 {
-                    launchStatus.Text = "Emulator launched. Could not remember the Run emu settings.";
-                    LauncherDialogs.Message(this, error.Message, "Run emu settings");
+                    launchStatus.Text = "Emulator launched. Could not remember the Emu only settings.";
+                    LauncherDialogs.Message(this, error.Message, "Emu only settings");
                 }
             }
             catch (Exception error)
             {
-                launchStatus.Text = "Run emu failed";
-                LauncherDialogs.Message(this, error.Message + (request == null ? "" : Environment.NewLine + CommandPreview(request)), "Run emu");
+                launchStatus.Text = "Emu only failed";
+                LauncherDialogs.Message(this, error.Message + (request == null ? "" : Environment.NewLine + CommandPreview(request)), "Emu only");
             }
             finally
             {

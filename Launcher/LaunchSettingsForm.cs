@@ -31,7 +31,9 @@ namespace CommanderX16
         private readonly ComboBox meatloafStartup = Combo(Launch.MountOnly, Launch.LoadAndRun, Launch.ListDirectory);
         private bool LaunchingNow => runOncePath != null || runningEmulator;
         public string EmuFolder => Path.GetFullPath(emuFolder.Text.Trim());
-        public string EmuStartup => meatloafStartup.SelectedItem as string ?? Launch.MountOnly;
+        public string RememberedEmuStartup => meatloafStartup.SelectedItem as string ?? Launch.MountOnly;
+        public string EmuStartup => runningEmulator && PeripheralOptions.SupportsIec(Emulator) && meatloafEnabled.Checked
+            ? RememberedEmuStartup : Launch.MountOnly;
         private readonly ComboBox builds = Combo(), profiles = ProfileCombo();
         private readonly ComboBox cpu = OptionsFor(HardwareOptions.Cpu, HardwareOptions.CpuName);
         private readonly ComboBox mhz = OptionsFor(HardwareOptions.Clock,
@@ -41,7 +43,7 @@ namespace CommanderX16
         private readonly ComboBox scale = OptionsFor(HardwareOptions.Scale, value => value + "×");
         private readonly TextBox gif = Entry(), extra = Entry(), rom = Entry(), sd = Entry(), fs = Entry();
         private readonly TextBox advancedClock = Entry(), advancedRam = Entry();
-        private readonly CheckBox advanced = new CheckBox { Text = "Advanced hardware", AutoSize = true };
+        private readonly CheckBox advanced = new CheckBox { Text = "Use custom clock / RAM overrides", AutoSize = true };
         private readonly CheckBox fullscreen = new CheckBox { Text = "Fullscreen", AutoSize = true };
         private readonly CheckBox serialCard = new CheckBox
         {
@@ -58,15 +60,22 @@ namespace CommanderX16
         private readonly CheckBox iecEnabled = new CheckBox {Text="Attach Commodore drive", AutoSize=true};
         private readonly TextBox iecDevice = Entry(), iecRom = Entry(), iecImage = Entry(), iecWriteback = Entry(), iecTrace = Entry();
         private readonly ComboBox iecModel = Combo("1541", "1541-II");
+        private readonly CheckBox writebackEnabled = new CheckBox {Text="Create writable D64 copy (2 MHz)", AutoSize=true};
+        private readonly Label writebackHint = new Label {AutoSize=true};
+        private readonly Label meatloafHint = new Label {AutoSize=true};
+        private readonly Label startupHint = new Label {AutoSize=true};
+        private readonly Label effective = new Label {AutoSize=true};
+        private readonly ErrorProvider errors = new ErrorProvider {BlinkStyle=ErrorBlinkStyle.NeverBlink};
+        private bool applyingPreset;
         private readonly CheckBox meatloafEnabled = new CheckBox {Text="Attach native Meatloaf", AutoSize=true};
         private readonly TextBox meatloafDevice = Entry(), meatloafRoot = Entry(), meatloafUrl = Entry();
-        private readonly ComboBox meatloafPreset = Combo("Choose PETSGI endpoint", "Conference disk", "Santa’s Good List", "Christmas Guestbook");
+        private readonly ComboBox meatloafPreset = Combo("Custom / None", "Conference disk", "Santa’s Good List", "Christmas Guestbook", "Conference — Hello World");
         private readonly CheckBox meatloafReadOnly = new CheckBox {Text="Read-only local files and HTTP", AutoSize=true};
         private readonly TableLayoutPanel iecDisk = Table(), meatloafFields = Table(), networkFields = Table();
         private readonly Label iecSupport = new Label {AutoSize=true};
         private readonly CheckBox autorun = new CheckBox { Text = "Run after loading", AutoSize = true };
         private readonly TableLayoutPanel hardware = Table(), hardwareOutput = Table(), advancedFields = Table();
-        private readonly TextBox preview = new TextBox { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, WordWrap = false, ScrollBars = ScrollBars.Horizontal };
+        private readonly TextBox preview = new TextBox { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, WordWrap = false, ScrollBars = ScrollBars.Both };
         private readonly Button confirm;
         private Profile options;
         private bool loading;
@@ -108,8 +117,10 @@ namespace CommanderX16
             Font = new Font("Segoe UI", 10);
             AutoScaleMode = AutoScaleMode.Dpi;
             StartPosition = FormStartPosition.CenterParent;
-            ClientSize = new Size(980, 570);
-            MaximizeBox = false;
+            ClientSize = new Size(980, 650);
+            MaximizeBox = true;
+            errors.ContainerControl = this;
+            Disposed += (sender,args) => errors.Dispose();
             MinimizeBox = false;
 
             var body = Table();
@@ -143,18 +154,15 @@ namespace CommanderX16
             AddRow(hardware, Pair("CPU", cpu));
             AddRow(hardware, Pair("Clock", mhz));
             AddRow(hardware, Pair("Banked RAM", ram));
-            AddRow(hardware, advanced);
             AddRow(advancedFields, Pair("Clock override (MHz)", advancedClock));
             AddRow(advancedFields, Pair("RAM override (KiB)", advancedRam));
-            AddRow(hardware, advancedFields);
             AddRow(hardwareOutput, Pair("Display scale", scale));
             AddRow(hardwareOutput, Pair("Display", fullscreen));
             AddRow(hardwareOutput, Pair("GIF output", gif, Button("Browse…", PickGif)));
             AddRow(hardwareOutput, Pair("SD card image", sd));
             AddRow(hardwareOutput, Pair("Host filesystem root", fs, Button("Browse…",()=>PickFolder(fs))));
-            AddRow(hardwareOutput, Pair("HostFS device (blank = 8)", hostDevice));
             AddRow(hardwareOutput, noHostFs);
-            AddRow(hardwareOutput, Pair("ROM", rom, Button("Browse…", PickRom)));
+            AddRow(hardwareOutput, Pair("System ROM", rom, Button("Browse…", PickRom)));
             if (!LaunchingNow) AddRow(hardwareOutput, autorun);
             columns.ColumnCount = 2;
             columns.RowCount = 1;
@@ -166,49 +174,67 @@ namespace CommanderX16
             var tabs = new TabControl {Dock=DockStyle.Fill};
             AddTab(tabs, "System", columns);
             AddRow(networkFields, serialCard);
-            AddRow(networkFields, Pair("Serial card address (hex)", serialAddress));
-            AddRow(networkFields, Pair("Serial port B", serialBMode));
-            AddRow(networkFields, Pair("TCP host:port / COM device", serialBTarget));
             AddRow(networkFields, calypsoCard);
             AddTab(tabs, "Network", networkFields);
             var iec = Table();
             AddRow(iec, iecSupport);
-            AddRow(iec, legacySerial);
-            var iecColumns = Table();
-            iecColumns.ColumnCount=2;
-            iecColumns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
-            iecColumns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
-            AddRow(iecDisk, iecEnabled);
-            AddRow(iecDisk, Pair("Device (8–11)", iecDevice));
-            AddRow(iecDisk, Pair("Drive model", iecModel));
-            AddRow(iecDisk, Pair("Drive DOS ROM", iecRom, Button("Browse…",()=>PickFile(iecRom,"ROM images (*.rom;*.bin)|*.rom;*.bin|All files (*.*)|*.*"))));
-            AddRow(iecDisk, Pair("D64 image", iecImage, Button("Browse…",()=>PickFile(iecImage,"D64 images (*.d64)|*.d64"))));
-            AddRow(iecDisk, Pair("New writeback D64 (2 MHz)", iecWriteback, Button("Browse…",()=>PickOutput(iecWriteback,"D64 images (*.d64)|*.d64"))));
             AddRow(meatloafFields, meatloafEnabled);
-            AddRow(meatloafFields, Pair("Device (8–15)", meatloafDevice));
+            AddRow(meatloafFields, TwoFields(Pair("Device (8–15)", meatloafDevice, Button("Find free ID",()=>PickFreeDevice(true))), Pair("PETSGI preset",meatloafPreset)));
+            var urlRow = Table();
+            AddRow(urlRow, new Label {Text="Initial HTTP(S) URL", AutoSize=true});
+            meatloafUrl.Dock = DockStyle.Top;
+            meatloafUrl.AccessibleName = "Initial HTTP(S) URL";
+            AddRow(urlRow, meatloafUrl);
+            AddRow(meatloafFields,urlRow);
+            AddRow(meatloafFields, Pair("On startup", meatloafStartup));
+            AddRow(meatloafFields, startupHint);
             AddRow(meatloafFields, Pair("Local file root", meatloafRoot, Button("Browse…",()=>PickFolder(meatloafRoot))));
-            AddRow(meatloafFields, Pair("PETSGI preset",meatloafPreset));
-            AddRow(meatloafFields, Pair("Initial HTTP(S) URL", meatloafUrl));
-            if (runningEmulator) AddRow(meatloafFields, Pair("On startup", meatloafStartup));
             AddRow(meatloafFields, meatloafReadOnly);
-            meatloafFields.Margin=new Padding(10,0,0,0);
-            iecColumns.Controls.Add(iecDisk,0,0);
-            iecColumns.Controls.Add(meatloafFields,1,0);
-            AddRow(iec,iecColumns);
-            AddRow(iec, Pair("New IEC trace CSV (optional)", iecTrace, Button("Browse…",()=>PickOutput(iecTrace,"CSV files (*.csv)|*.csv"))));
+            AddRow(meatloafFields, meatloafHint);
+            AddRow(iec, meatloafFields);
+            AddRow(iecDisk, iecEnabled);
+            AddRow(iecDisk, TwoFields(Pair("Device (8–11)", iecDevice, Button("Find free ID",()=>PickFreeDevice(false))), Pair("Drive model", iecModel)));
+            AddRow(iecDisk, Pair("D64 image", iecImage, Button("Browse…",()=>PickFile(iecImage,"D64 images (*.d64)|*.d64"))));
+            AddRow(iecDisk, Pair("Drive DOS ROM", iecRom, Button("Browse…",()=>PickFile(iecRom,"ROM images (*.rom;*.bin)|*.rom;*.bin|All files (*.*)|*.*"))));
+            AddRow(iec, iecDisk);
             AddTab(tabs, "IEC", iec);
-            AddRow(launchFields,tabs,SizeType.Absolute,340);
-            AddRow(launchFields, Pair("Extra arguments", extra));
+
+            var advancedPage=Table();
+            AddRow(advancedPage, advanced);
+            AddRow(advancedPage, advancedFields);
+            AddRow(advancedPage, Pair("Serial address (hex)", serialAddress));
+            AddRow(advancedPage, Pair("Serial port B", serialBMode));
+            AddRow(advancedPage, Pair("TCP or COM endpoint", serialBTarget));
+            AddRow(advancedPage, Pair("HostFS device (8–31)", hostDevice));
+            AddRow(advancedPage, legacySerial);
+            AddRow(advancedPage, writebackEnabled);
+            AddRow(advancedPage, Pair("New D64 copy", iecWriteback, Button("Browse…",()=>PickOutput(iecWriteback,"D64 images (*.d64)|*.d64"))));
+            AddRow(advancedPage, writebackHint);
+            AddRow(advancedPage, Pair("New IEC trace CSV", iecTrace, Button("Browse…",()=>PickOutput(iecTrace,"CSV files (*.csv)|*.csv"))));
+            AddRow(advancedPage, Pair("Extra arguments", extra));
+            AddTab(tabs,"Advanced",advancedPage);
+            AddRow(launchFields,tabs,SizeType.Absolute,360);
+            var tabRow = launchFields.RowStyles[launchFields.RowCount-1];
+            ClientSizeChanged += (sender,args) => tabRow.Height = Math.Max(270,360 + ClientSize.Height-650);
             AddRow(body, launchFields);
-            AddRow(body, new Label { Text = program == null && !LaunchingNow ? "Arguments preview" : "Command preview", AutoSize = true });
-            AddRow(body, preview, SizeType.Absolute, 54);
+            AddRow(body,effective);
+            WrapText(effective,body);
+            WrapText(iecSupport,iec);
+            WrapText(meatloafHint,meatloafFields);
+            WrapText(startupHint,meatloafFields);
+            WrapText(writebackHint,advancedPage);
+            AddRow(body, new Label { Text = program == null && !LaunchingNow ? "Arguments preview" : "Command preview and startup", AutoSize = true });
+            AddRow(body, preview, SizeType.Absolute, 76);
 
             var cancel = Button("Cancel");
             cancel.DialogResult = DialogResult.Cancel;
             confirm = Button(LaunchingNow ? "Run" : "Save", Confirm);
             var actions = clearAction == null ? Flow(confirm, cancel)
                 : Flow(confirm, Button(clearAction, () => DialogResult = DialogResult.Abort), cancel);
-            AddConfigurationContent(this, body, actions);
+            AddScrollableContent(this, body, actions);
+            var area = Screen.FromControl(this).WorkingArea;
+            MinimumSize = new Size(Math.Min(720,area.Width),Math.Min(540,area.Height));
+            Size = new Size(Math.Min(Width,area.Width),Math.Min(Height,area.Height));
             AcceptButton = confirm;
             CancelButton = cancel;
 
@@ -246,11 +272,15 @@ namespace CommanderX16
                 box.TextChanged += (sender, args) => UpdatePreview();
             meatloafPreset.SelectedIndexChanged += (sender,args) => { if(!loading) ApplyMeatloafPreset(); };
             meatloafDevice.TextChanged += (sender,args) => { if(!loading && meatloafPreset.SelectedIndex>0) ApplyMeatloafPreset(); };
-            foreach (var box in new[] { fullscreen, autorun, serialCard, calypsoCard, legacySerial, noHostFs, iecEnabled, meatloafEnabled, meatloafReadOnly })
+            meatloafUrl.TextChanged += (sender,args) =>
+            {
+                if (!loading && !applyingPreset && meatloafPreset.SelectedIndex != 0)
+                    meatloafPreset.SelectedIndex = 0;
+            };
+            foreach (var box in new[] { fullscreen, autorun, serialCard, calypsoCard, legacySerial, noHostFs, iecEnabled, meatloafEnabled, meatloafReadOnly, writebackEnabled })
                 box.CheckedChanged += (sender, args) => UpdatePreview();
             advanced.CheckedChanged += (sender, args) =>
             {
-                advancedFields.Visible = advanced.Checked;
                 UpdatePreview();
             };
             if (savedOptions != null || fixedBuild)
@@ -263,6 +293,18 @@ namespace CommanderX16
             foreach (var table in tables.Reverse()) table.ResumeLayout(false);
         }
 
+        private static TableLayoutPanel TwoFields(Control left, Control right)
+        {
+            var row=Table();
+            row.ColumnCount=2;
+            row.RowCount=1;
+            row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
+            row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
+            row.Controls.Add(left,0,0);
+            row.Controls.Add(right,1,0);
+            return row;
+        }
+
         private static void AddTab(TabControl tabs,string label,Control content)
         {
             var page=new TabPage(label) {AutoScroll=true,Padding=new Padding(8)};
@@ -271,24 +313,35 @@ namespace CommanderX16
         }
         private void UpdatePeripheralControls()
         {
-            bool supported=Emulator?.SupportsIec==true;
+            bool supported=PeripheralOptions.SupportsIec(Emulator);
             bool upstream=Emulator?.UpstreamOptions==true;
             bool disk=supported && iecEnabled.Checked, meat=supported && meatloafEnabled.Checked;
-            iecSupport.Text=supported
-                ? "Standard IEC: SD generally uses 8; 1541 defaults to 9; Meatloaf defaults to 10."
-                : "A verified IEC/Meatloaf overlay is required for these peripherals.";
+            iecSupport.Text=!supported ? "IEC / Meatloaf requires a verified overlay with standard options enabled." :
+                legacySerial.Checked ? "Legacy serial HostFS is enabled in Advanced. Turn it off to attach native IEC devices." :
+                "IEC devices share a bus. Each active device needs its own number.";
             legacySerial.Enabled=upstream && (!disk && !meat || legacySerial.Checked);
             iecEnabled.Enabled=supported && (!legacySerial.Checked || disk);
             meatloafEnabled.Enabled=supported && (!legacySerial.Checked || meat);
-            foreach(var field in new Control[]{iecDevice,iecModel,iecRom,iecImage,iecWriteback})
+            foreach(var field in new Control[]{iecDevice,iecModel,iecRom,iecImage})
                 field.Parent.Enabled=disk;
             foreach(var field in new Control[]{meatloafDevice,meatloafRoot,meatloafUrl,meatloafPreset})
                 field.Parent.Enabled=meat;
             meatloafReadOnly.Enabled=meat;
-            if (runningEmulator) meatloafStartup.Parent.Enabled=meat;
+            meatloafStartup.Parent.Enabled=meat && runningEmulator;
+            startupHint.Text=!runningEmulator ? "Automatic URL startup is available in Emu only." :
+                !meat ? "Enable Meatloaf to use URL startup." : "";
+            meatloafHint.Text=!meat ? "Enable Meatloaf to use its settings. Saved values are retained." :
+                meatloafReadOnly.Checked ? "Guest HTTP(S) reads work. Local writes and HTTP POST/PUT are disabled." :
+                "Guest HTTP(S) access is enabled. Local writes and HTTP POST/PUT are permitted.";
             string clock=advanced.Checked && advancedClock.Text.Trim().Length>0 ? advancedClock.Text.Trim() : Value(mhz);
-            iecWriteback.Parent.Enabled=disk && (clock=="2" || iecWriteback.Text.Trim().Length>0);
+            writebackEnabled.Enabled=disk && (clock=="2" || writebackEnabled.Checked);
+            iecWriteback.Parent.Enabled=disk && clock=="2" && writebackEnabled.Checked;
+            writebackHint.Text=!disk ? "Attach a Commodore drive to configure writeback." :
+                clock!="2" ? "Writeback requires 2 MHz. Change the clock or turn off writeback." :
+                "A new D64 is saved on normal emulator exit. The original stays unchanged.";
             iecTrace.Parent.Enabled=disk||meat;
+            advanced.Enabled=upstream;
+            advancedFields.Enabled=upstream && advanced.Checked;
             serialAddress.Parent.Enabled=serialCard.Enabled && serialCard.Checked;
             bool portB=serialCard.Enabled && serialCard.Checked &&
                 (Emulator.SerialOverlayVersion=="0.4.0" || Emulator.SupportsIec);
@@ -296,17 +349,41 @@ namespace CommanderX16
             serialBTarget.Parent.Enabled=portB && serialBMode.SelectedIndex>0;
             noHostFs.Enabled=upstream;
             hostDevice.Parent.Enabled=upstream && !noHostFs.Checked;
-            fs.Parent.Enabled=upstream && !noHostFs.Checked;
+            fs.Parent.Enabled=upstream && !noHostFs.Checked &&
+                (IsPrgLaunch || string.IsNullOrWhiteSpace(sd.Text) || !string.IsNullOrWhiteSpace(hostDevice.Text));
         }
+
+        private void PickFreeDevice(bool meat)
+        {
+            try
+            {
+                ReadOptions();
+                var candidate = Profile.CopyOptions(options,Emulator);
+                if (meat) candidate.MeatloafEnabled=false; else candidate.IecEnabled=false;
+                bool prg = IsPrgLaunch;
+                var occupied=PeripheralOptions.DeviceMap(Emulator,candidate,prg);
+                int chosen = Enumerable.Range(8,meat?8:4).Where(id => !occupied.ContainsKey(id) &&
+                    (!prg || id!=PeripheralOptions.HostId(candidate))).DefaultIfEmpty(-1).First();
+                if(chosen<0) throw new InvalidOperationException("No free device in this range. Move or disable another device.");
+                (meat?meatloafDevice:iecDevice).Text=chosen.ToString();
+            }
+            catch(Exception error) { LauncherDialogs.Message(this,error.Message,"IEC device selection"); }
+        }
+        private bool IsPrgLaunch => !runningEmulator &&
+            (runOncePath != null || program != null) && !Launch.IsBasicProgram(runOncePath ?? prgPath.Text);
+
         private void ApplyMeatloafPreset()
         {
             int index=meatloafPreset.SelectedIndex;
             if(index<1) return;
-            string[] apps={"","conference","santa","guestbook"};
+            string[] apps={"","conference","santa","guestbook","conference"};
             string url="http://89.40.31.51/cgi-bin/x16/meatloaf/"+apps[index]+".cgi";
-            if(index>1 && int.TryParse(meatloafDevice.Text,out int unit) && unit>=8 && unit<=15 && unit!=10)
+            if(index==4) url+="/HELLO.PRG";
+            if((index==2 || index==3) && int.TryParse(meatloafDevice.Text,out int unit) && unit>=8 && unit<=15 && unit!=10)
                 url+="?unit="+unit;
-            meatloafUrl.Text=url;
+            applyingPreset=true;
+            try { meatloafUrl.Text=url; }
+            finally { applyingPreset=false; }
         }
         private void PickFolder(TextBox box)
         {
@@ -389,7 +466,7 @@ namespace CommanderX16
                     snapshot.FsRoot?.Trim() ?? "", arguments, serial, address, calypso,
                     snapshot.SerialPortBMode, snapshot.SerialPortBTarget, snapshot.LegacySerial, snapshot.DisableHostFs, snapshot.HostFsDevice,
                     snapshot.IecEnabled, snapshot.IecDevice, snapshot.IecModel, snapshot.IecRom, snapshot.IecImage, snapshot.IecWriteback,
-                    snapshot.IecTrace, snapshot.MeatloafEnabled, snapshot.MeatloafDevice, snapshot.MeatloafRoot, snapshot.MeatloafUrl, snapshot.MeatloafReadOnly);
+                    snapshot.IecTrace, snapshot.EnableIecWriteback, snapshot.UseHardwareOverrides, snapshot.ClockOverrideDraft, snapshot.RamOverrideDraft, snapshot.MeatloafEnabled, snapshot.MeatloafDevice, snapshot.MeatloafRoot, snapshot.MeatloafUrl, snapshot.MeatloafReadOnly);
             })
                 .OrderByDescending(group => group.Contains(defaultChoice))
                 .ThenBy(group => group.Key.Cpu == "-c02" ? 0 : group.Key.Cpu == "-c816" ? 1 : 2)
@@ -458,29 +535,28 @@ namespace CommanderX16
             SelectValue(mhz, source.Mhz);
             SelectValue(ram, source.Ram);
             SelectValue(scale, source.Scale);
-            advancedClock.Text = HardwareOptions.Clock.Contains(source.Mhz) ? "" : source.Mhz ?? "";
-            advancedRam.Text = HardwareOptions.Ram.Contains(source.Ram) ? "" : source.Ram ?? "";
-            advanced.Checked = HardwareOptions.NeedsAdvanced(source);
-            advancedFields.Visible = advanced.Checked;
+            advancedClock.Text = source.ClockOverrideDraft ?? (HardwareOptions.Clock.Contains(source.Mhz) ? "" : source.Mhz ?? "");
+            advancedRam.Text = source.RamOverrideDraft ?? (HardwareOptions.Ram.Contains(source.Ram) ? "" : source.Ram ?? "");
+            advanced.Checked = source.UseHardwareOverrides ?? HardwareOptions.NeedsAdvanced(source);
             autorun.Checked = source.AutoRun;
             fullscreen.Checked = source.Fullscreen;
             gif.Text = source.Gif ?? "";
             serialCard.Enabled = Emulator?.SupportsSerialCard == true;
             serialCard.Checked = serialCard.Enabled && source.EnableSerialCard != false;
             extra.Text = source.Extra ?? "";
-            if (serialCard.Enabled)
+            if (serialCard.Enabled && source.EnableSerialCard != false)
             {
                 extra.Text = Launch.RemoveSerialCardOption(source.Extra, out var address);
                 options.SerialCardAddress = address ?? source.SerialCardAddress;
             }
             calypsoCard.Enabled = Emulator?.SupportsCalypsoCard == true;
             calypsoCard.Checked = false;
-            if (calypsoCard.Enabled)
+            if (calypsoCard.Enabled && source.EnableCalypsoCard != false)
             {
                 extra.Text = Launch.RemoveCalypsoCardOption(extra.Text, out var suppliedCalypso);
                 calypsoCard.Checked = source.EnableCalypsoCard ?? suppliedCalypso;
             }
-            if (Emulator?.SerialOverlayVersion=="0.4.0" || Emulator?.SupportsIec==true)
+            if (serialCard.Checked && (Emulator?.SerialOverlayVersion=="0.4.0" || Emulator?.SupportsIec==true))
             {
                 try
                 {
@@ -502,6 +578,7 @@ namespace CommanderX16
             iecRom.Text=source.IecRom ?? "";
             iecImage.Text=source.IecImage ?? "";
             iecWriteback.Text=source.IecWriteback ?? "";
+            writebackEnabled.Checked=PeripheralOptions.WritebackEnabled(source);
             iecTrace.Text=source.IecTrace ?? "";
             meatloafEnabled.Checked=source.MeatloafEnabled;
             meatloafDevice.Text=source.MeatloafDevice ?? "10";
@@ -592,6 +669,9 @@ namespace CommanderX16
         private void ReadOptions()
         {
             options.Cpu = Value(cpu);
+            options.UseHardwareOverrides = advanced.Checked;
+            options.ClockOverrideDraft = advancedClock.Text.Trim();
+            options.RamOverrideDraft = advancedRam.Text.Trim();
             options.Mhz = advanced.Checked && advancedClock.Text.Trim().Length != 0
                 ? advancedClock.Text.Trim() : Value(mhz);
             options.Ram = advanced.Checked && advancedRam.Text.Trim().Length != 0
@@ -604,15 +684,13 @@ namespace CommanderX16
             if (serialCard.Enabled)
             {
                 options.EnableSerialCard = serialCard.Checked;
-                options.Extra = Launch.RemoveSerialCardOption(options.Extra, out var address);
-                options.SerialCardAddress = address ?? serialAddress.Text.Trim();
+                options.SerialCardAddress = serialAddress.Text.Trim();
                 options.SerialPortBMode = serialBMode.SelectedItem as string;
                 options.SerialPortBTarget = serialBTarget.Text.Trim();
             }
             if (calypsoCard.Enabled)
             {
-                options.Extra = Launch.RemoveCalypsoCardOption(options.Extra, out var suppliedCalypso);
-                options.EnableCalypsoCard = calypsoCard.Checked || suppliedCalypso;
+                options.EnableCalypsoCard = calypsoCard.Checked;
             }
             options.Rom = rom.Text.Trim();
             options.SdCard = sd.Text.Trim();
@@ -621,9 +699,9 @@ namespace CommanderX16
             {
                 options.LegacySerial=legacySerial.Checked;
                 options.DisableHostFs=noHostFs.Checked;
-                options.HostFsDevice=noHostFs.Checked?null:hostDevice.Text.Trim();
+                options.HostFsDevice=hostDevice.Text.Trim();
             }
-            if (Emulator?.SupportsIec == true)
+            if (PeripheralOptions.SupportsIec(Emulator))
             {
                 options.IecEnabled=iecEnabled.Checked;
                 options.IecDevice=iecDevice.Text.Trim();
@@ -631,6 +709,7 @@ namespace CommanderX16
                 options.IecRom=iecRom.Text.Trim();
                 options.IecImage=iecImage.Text.Trim();
                 options.IecWriteback=iecWriteback.Text.Trim();
+                options.EnableIecWriteback=writebackEnabled.Checked;
                 options.IecTrace=iecTrace.Text.Trim();
                 options.MeatloafEnabled=meatloafEnabled.Checked;
                 options.MeatloafDevice=meatloafDevice.Text.Trim();
@@ -644,22 +723,24 @@ namespace CommanderX16
         {
             if (loading || importingProgram) return;
             confirm.Enabled = false;
+            errors.Clear();
             UpdatePeripheralControls();
             try
             {
                 ReadOptions();
+                var effectiveOptions=options;
+                var effectiveEmulator=UseStartDefaults ? settings.ResolveLaunch(null,out effectiveOptions) : Emulator;
+                effective.Text = effectiveEmulator == null ? "Choose an emulator." :
+                    (effectiveOptions.Cpu == null ? "Default CPU" : HardwareOptions.CpuName(effectiveOptions.Cpu)) + " · " +
+                    (effectiveOptions.Mhz == null ? "Default clock" : effectiveOptions.Mhz + " MHz") + " · " +
+                    (effectiveOptions.Ram == null ? "Default RAM" : effectiveOptions.Ram + " KiB") + " · " +
+                    PeripheralOptions.DescribeDevices(effectiveEmulator, effectiveOptions, IsPrgLaunch);
                 if (runningEmulator)
                 {
-                    if (!(Emulator?.SupportsIec == true && options.MeatloafEnabled) && EmuStartup != Launch.MountOnly)
-                    {
-                        loading = true;
-                        meatloafStartup.SelectedIndex = 0;
-                        loading = false;
-                    }
                     var request = Launch.PrepareEmulator(Emulator, options, emuFolder.Text, EmuStartup, emuBootstrapPath, false);
                     preview.Text = CommandPreview(request);
                     string script = Launch.MeatloafStartupScript(Emulator, options, EmuStartup);
-                    if (script != null) preview.AppendText(Environment.NewLine + script.Trim().Replace("\n", " : "));
+                    if (script != null) preview.AppendText(Environment.NewLine + script.Trim().Replace("\n", Environment.NewLine));
                 }
                 else if (runOncePath != null)
                     preview.Text = CommandPreview(Launch.Prepare(Emulator, options, runOncePath, false, runOnceKitRoot, gifDirectory));
@@ -686,7 +767,21 @@ namespace CommanderX16
                 }
                 confirm.Enabled = true;
             }
-            catch (Exception error) { preview.Text = error.Message; }
+            catch (Exception error)
+            {
+                effective.Text = "Configuration needs attention.";
+                preview.Text = error.Message;
+                string message=error.Message;
+                if(message.Contains("Device") || message.Contains("device IDs"))
+                {
+                    if(iecEnabled.Checked && iecDevice.Enabled) errors.SetError(iecDevice,message);
+                    if(meatloafEnabled.Checked && meatloafDevice.Enabled) errors.SetError(meatloafDevice,message);
+                    if(hostDevice.Enabled && message.Contains("HostFS")) errors.SetError(hostDevice,message);
+                }
+                if(message.Contains("2 MHz") || message.Contains("writeback")) errors.SetError(writebackEnabled,message);
+                if(message.Contains("Extra arguments") || message.Contains("extra argument")) errors.SetError(extra,message);
+                if(message.Contains("HTTP(S) URL")) errors.SetError(meatloafUrl,message);
+            }
         }
 
         private void Confirm()

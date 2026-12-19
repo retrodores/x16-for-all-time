@@ -1,7 +1,7 @@
 name: IEC launch settings
 on:
   push:
-    branches: [meatloaf-iec-launch-settings, run-emu-startup, release-publish-1.0.16]
+    branches: [meatloaf-iec-launch-settings, run-emu-startup, release-publish-1.0.16, launch-settings-usability]
   workflow_dispatch:
 permissions:
   contents: read
@@ -85,3 +85,45 @@ jobs:
           $s=GetLaunchArgs
           if($s -match '-serialcard|-serial2') {throw "Disabled serial card received flags: $s"}
           Write-Host 'IEC allocation, clocks, network options and legacy compatibility passed.'
+          # New defaults, disabled fields, and allocations unrelated to active IEC.
+          $snap=$pType.GetMethod('Snapshot',$flags)
+          SetField $emulator SerialOverlayVersion '0.5.0'
+          $fresh=$snap.Invoke($null,@($null,$emulator,$false))
+          $profile=$fresh
+          Need (GetLaunchArgs) '-meatloaf -meatloaf-device 10'
+          SetField $profile MeatloafEnabled $false
+          SetField $profile MeatloafDevice 'invalid'
+          SetField $profile MeatloafUrl 'not a URL'
+          SetField $profile IecDevice 'invalid'
+          SetField $profile DisableHostFs $true
+          SetField $profile HostFsDevice 'invalid'
+          if ((GetLaunchArgs) -match '-meatloaf|-hostfsdev|-iec ') {throw 'Inactive values were emitted.'}
+          $json=$a.GetType('CommanderX16.Json',$true)
+          $read=$json.GetMethod('Read',$flags).MakeGenericMethod($pType)
+          $old=$read.Invoke($null,@(,[Text.Encoding]::UTF8.GetBytes('{"MeatloafUrl":"http://example.test/Old.PRG"}')))
+          if ($old.MeatloafEnabled) {throw 'Old profile unexpectedly activated dormant Meatloaf.'}
+          $profile=$old
+          if ((GetLaunchArgs) -match '-meatloaf') {throw 'Old profile emits Meatloaf.'}
+          SetField $profile Extra '-meatloaf -meatloaf-device 10'
+          Reject 'Extra arguments'
+          SetField $profile Extra $null
+          SetField $profile SdCard 'C:\test\sd.img'
+          SetField $profile HostFsDevice '8'
+          Reject 'occupied by the SD card'
+          SetField $profile HostFsDevice '9'
+          SetField $profile MeatloafEnabled $true
+          SetField $profile MeatloafDevice '10'
+          Need (GetLaunchArgs) '-hostfsdev 9'
+          SetField $profile IecEnabled $true
+          SetField $profile IecDevice '11'
+          SetField $profile IecRom 'C:\test\dos.rom'
+          SetField $profile IecImage 'C:\test\disk.d64'
+          SetField $profile IecWriteback 'C:\test\old-copy.d64'
+          SetField $profile EnableIecWriteback $false
+          if ((GetLaunchArgs) -match '-iec-writeback') {throw 'Dormant writeback emitted.'}
+          SetField $profile EnableIecWriteback $true
+          Reject '2 MHz'
+          SetField $profile Mhz '2'
+          SetField $profile IecTrace 'C:\test\old-copy.d64'
+          Reject 'different filenames'
+          Write-Host 'Default, migration, inactive fields, raw arguments and collision checks passed.'

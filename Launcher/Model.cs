@@ -342,7 +342,12 @@ namespace CommanderX16
         [DataMember(EmitDefaultValue = false)] public string IecImage;
         [DataMember(EmitDefaultValue = false)] public string IecWriteback;
         [DataMember(EmitDefaultValue = false)] public string IecTrace;
-        [DataMember(EmitDefaultValue = false)] public bool MeatloafEnabled;
+        // Old files omitted false. Keep that meaning and serialize future explicit Off.
+        [DataMember] public bool MeatloafEnabled;
+        [DataMember(EmitDefaultValue = false)] public bool? EnableIecWriteback;
+        [DataMember(EmitDefaultValue = false)] public string ClockOverrideDraft;
+        [DataMember(EmitDefaultValue = false)] public string RamOverrideDraft;
+        [DataMember(EmitDefaultValue = false)] public bool? UseHardwareOverrides;
         [DataMember(EmitDefaultValue = false)] public string MeatloafDevice;
         [DataMember(EmitDefaultValue = false)] public string MeatloafRoot;
         [DataMember(EmitDefaultValue = false)] public string MeatloafUrl;
@@ -377,7 +382,8 @@ namespace CommanderX16
             if (source == null)
                 return new Profile
                 {
-                    Scale = emulator?.UpstreamOptions == true && !Launch.HasExtraOption(emulator.Extra, "-scale") ? "2" : null
+                    Scale = emulator?.UpstreamOptions == true && !Launch.HasExtraOption(emulator.Extra, "-scale") ? "2" : null,
+                    MeatloafEnabled = PeripheralOptions.SupportsIec(emulator) && !Launch.HasExtraOption(emulator.Extra, "-serial")
                 };
             var copy = Json.Read<Profile>(Json.Write(source));
             if (clearInactive && emulator?.UpstreamOptions == false)
@@ -679,9 +685,7 @@ namespace CommanderX16
             var args = new List<string> { basic ? "-bas" : "-prg", prg };
             if (profile.AutoRun)
                 args.Add("-run");
-            if (!basic && (profile.DisableHostFs || (emulator.SupportsIec && profile.IecEnabled && PeripheralOptions.Id(profile.IecDevice, 9, 11, "1541") == PeripheralOptions.HostId(profile)) ||
-                (emulator.SupportsIec && profile.MeatloafEnabled && PeripheralOptions.Id(profile.MeatloafDevice, 10, 15, "Meatloaf") == PeripheralOptions.HostId(profile))))
-                throw new InvalidOperationException("PRG autoload requires HostFS on a different device. Move the IEC peripheral or use a BASIC bootstrap.");
+            if (!basic) PeripheralOptions.DeviceMap(emulator, profile, prg: true);
             string options = OptionArguments(emulator, profile, gifDirectory ?? directory, validate);
             string arguments = string.Join(" ", args.Select(Quote));
             if (options.Length != 0) arguments += " " + options;
@@ -752,7 +756,7 @@ namespace CommanderX16
             if (File.Exists(path))
             {
                 if (File.ReadAllText(path) != script)
-                    throw new IOException("The recorded Meatloaf startup script was changed. Start a new Run emu session.");
+                    throw new IOException("The recorded Meatloaf startup script was changed. Start a new Emu only session.");
                 return;
             }
             using (var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write))
@@ -776,15 +780,36 @@ namespace CommanderX16
             Add(args, "-scale", profile.Scale);
             if (profile.Fullscreen) args.Add("-fullscreen");
             string extra = (profile.Extra ?? emulator.Extra)?.Trim();
+            bool rawSerial = HasExtraOption(extra, "-serialcard");
+            if (rawSerial && (!emulator.SupportsSerialCard || profile.EnableSerialCard == false))
+                throw new InvalidOperationException("The -serialcard extra argument conflicts with the selected emulator or disabled serial card.");
             extra = RemoveSerialCardOption(extra, out var suppliedAddress);
             bool supportsPortB = emulator.SerialOverlayVersion=="0.4.0" || emulator.SupportsIec;
             string suppliedBMode=null, suppliedBTarget=null;
-            if (supportsPortB) extra=RemovePortBOptions(extra,out suppliedBMode,out suppliedBTarget);
+            if (HasExtraOption(extra,"-serial2") || HasExtraOption(extra,"-serial2-device"))
+            {
+                if (!supportsPortB || profile.EnableSerialCard == false)
+                    throw new InvalidOperationException("Serial port B requires an enabled TexElec card and a supporting emulator.");
+                extra=RemovePortBOptions(extra,out suppliedBMode,out suppliedBTarget);
+                if (profile.SerialPortBMode != null && profile.SerialPortBMode != suppliedBMode)
+                    throw new InvalidOperationException("Serial port B extra arguments conflict with Advanced settings.");
+            }
             if (emulator.SupportsSerialCard && profile.EnableSerialCard != false)
             {
                 args.Add("-serialcard");
+                if (suppliedAddress != null && !string.IsNullOrWhiteSpace(profile.SerialCardAddress) &&
+                    !string.Equals(suppliedAddress,profile.SerialCardAddress,StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("The -serialcard address conflicts with Advanced settings.");
                 string address = suppliedAddress ?? profile.SerialCardAddress;
                 PeripheralOptions.ValidateSerialAddress(address);
+                if (HasExtraOption(extra,"-midicard"))
+                {
+                    string midi = OptionValue(extra,"-midicard");
+                    if (string.IsNullOrWhiteSpace(midi) || midi.StartsWith("-")) midi = "9f60";
+                    string serial = string.IsNullOrWhiteSpace(address) ? "9f60" : address;
+                    if (string.Equals(serial.Replace("0x",""),midi.Replace("0x",""),StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidOperationException("Serial card and MIDI card share an I/O address. Change the serial address in Advanced.");
+                }
                 Add(args, address);
                 string portMode=profile.SerialPortBMode ?? suppliedBMode;
                 string portTarget=suppliedBTarget ?? profile.SerialPortBTarget;
@@ -798,6 +823,8 @@ namespace CommanderX16
                     args.Add(portTarget.Trim());
                 }
             }
+            if (HasExtraOption(extra,"-calypsocard") && (!emulator.SupportsCalypsoCard || profile.EnableCalypsoCard == false))
+                throw new InvalidOperationException("The -calypsocard extra argument conflicts with the selected emulator or disabled Calypso card.");
             if (emulator.SupportsCalypsoCard)
             {
                 extra = RemoveCalypsoCardOption(extra, out var suppliedCalypso);

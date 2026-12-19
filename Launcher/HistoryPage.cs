@@ -170,7 +170,7 @@ namespace CommanderX16
                     string args = entry.EffectiveCommand?.Arguments;
                     var row = new ListViewItem(new[]
                     {
-                        entry.Name, entry.Started.ToLocalTime().ToString("g"), entry.Mode + " · " + entry.Source,
+                        entry.Name, entry.Started.ToLocalTime().ToString("g"), (entry.BareEmulator ? "Emu only" : entry.Mode) + " · " + entry.Source,
                         entry.Emulator?.Name ?? "Unknown", Launch.OptionValue(args, "-mhz") ?? "Default",
                         Launch.OptionValue(args, "-ram", " KiB") ?? "Default",
                         Launch.HasExtraOption(args, "-c816") ? "65C816" :
@@ -372,7 +372,7 @@ namespace CommanderX16
             }
             catch (Exception error)
             {
-                historyStatus.Text = replay.BareEmulator ? "Could not run emulator" : "Could not run program";
+                historyStatus.Text = replay.BareEmulator ? "Emu only replay failed" : "Could not run program";
                 LauncherDialogs.Message(this, error.Message, "Run from History");
             }
             finally
