@@ -81,6 +81,7 @@ try {
     Need ((Get-Content (Join-Path $fixture 'requests.log')) -ccontains '/Mixed/Hello.PRG?Id=CaseSensitive') 'Exact URL not requested.'
     Stop-Process -Id $guest.Id
     $guest = $null
+    Write-Host 'Verified the mixed-case URL and exact generated script on the actual R49 Windows emulator.'
 
     # Drive the actual header button and modal launch-settings dialog.
     $settingsDir = Join-Path $State 'launcher state'
@@ -92,19 +93,29 @@ try {
         GenericExtrasMigrated=$true; ProfileCopiesMigrated=$true; RomCopiesMigrated=$true; BuildDefaultsMigrated=$true
         RunOnceLocalFolder='C:\Unchanged'; RunOnceEmulatorId='unrelated-run-once'
     } | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $settingsDir 'settings.json') -Encoding ASCII
-    $store = [Activator]::CreateInstance($storeType,[object[]]@($settingsDir))
-    $form = [Activator]::CreateInstance($formType,[object[]]@($store))
+    $store = $storeType.GetConstructor([type[]]@([string])).Invoke([object[]]@([string]$settingsDir))
+    $form = $formType.GetConstructor([type[]]@($storeType)).Invoke([object[]]@($store.PSObject.BaseObject))
     $form.Show()
+    Write-Host "Created standalone launcher test window."
     [Windows.Forms.Application]::DoEvents()
     $button = Get-Field $form runEmu
     $local = Get-Field $form runLocal
     Need ($button.Text -eq 'Run emu…' -and $button.Enabled -and $button.Parent -eq $local.Parent -and $button.Left -gt $local.Left) 'Header Run emu button not adjacent.'
-    $probe = @{ Error=$null; Seen=$false }
+    $probe = @{ Error=$null; Seen=$false; Deadline=[DateTime]::UtcNow.AddSeconds(15) }
     $timer = [Windows.Forms.Timer]::new()
     $timer.Interval = 100
     $handler = {
         $dialog = @([Windows.Forms.Application]::OpenForms | Where-Object { $_.GetType().FullName -eq 'CommanderX16.LaunchSettingsForm' }) | Select-Object -First 1
-        if (!$dialog) { return }
+        if (!$dialog) {
+            if ([DateTime]::UtcNow -gt $probe.Deadline) {
+                $probe.Error = 'Launch settings dialog did not open.'
+                $timer.Stop()
+                foreach ($window in @([Windows.Forms.Application]::OpenForms)) {
+                    if ($window -ne $form) { $window.DialogResult = [Windows.Forms.DialogResult]::Cancel }
+                }
+            }
+            return
+        }
         $timer.Stop()
         try {
             $probe.Seen = $true
