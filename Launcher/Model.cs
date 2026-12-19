@@ -699,6 +699,9 @@ namespace CommanderX16
             if (profile.Fullscreen) args.Add("-fullscreen");
             string extra = (profile.Extra ?? emulator.Extra)?.Trim();
             extra = RemoveSerialCardOption(extra, out var suppliedAddress);
+            bool supportsPortB = emulator.SerialOverlayVersion=="0.4.0" || emulator.SupportsIec;
+            string suppliedBMode=null, suppliedBTarget=null;
+            if (supportsPortB) extra=RemovePortBOptions(extra,out suppliedBMode,out suppliedBTarget);
             if (emulator.SupportsSerialCard && profile.EnableSerialCard != false)
             {
                 args.Add("-serialcard");
