@@ -105,3 +105,20 @@ and alternate firmware remain experimental. User-provided drive ROMs
 and D64s are required only for the 1541.
 
 [Full IEC compatibility documentation](https://github.com/oodler577/x16-emulator/blob/serial-network/IEC.md).
+
+### Meatloaf short codes and IEC networking (preview)
+
+With the corresponding 0.6.0 preview overlay, enable Meatloaf in IEC and enter
+a full HTTP(S) URL or a short code such as \`ML:X16FILES\` in the wide mount field.
+The separate Network device (16) option enables TCP/Telnet IEC networking.
+Enable SRQ to receive data-ready interrupts, or leave it off for polling.
+
+In Emu only, **X16 terminal preset** enables the network device and SRQ and
+starts the bundled PTERM-X16.PRG. It leaves the initial directory and other
+device settings unchanged. Device 16 must not be occupied by HostFS. The
+terminal can also run with SRQ turned off. Older overlays retain these
+preferences and gray the unavailable options.
+
+Actual firmware execution and 1571 fast serial are visible but disabled in
+Advanced until the underlying emulator supports them. The firmware boot
+proof does not yet provide an integrated runtime.

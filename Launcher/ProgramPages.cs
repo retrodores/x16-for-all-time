@@ -776,7 +776,7 @@ namespace CommanderX16
                 {
                     Name = startup == Launch.MountOnly ? emulator.Name : "Meatloaf · " + startup,
                     Mode = "Emu only", BareEmulator = true, MeatloafStartup = startup,
-                    EmulatorBootstrap = startup == Launch.MountOnly ? null : bootstrap
+                    EmulatorBootstrap = startup == Launch.MountOnly || startup == Launch.RunTerminal ? null : bootstrap
                 };
                 launchStatus.Text = "Starting emulator…";
                 await StartPreparedProgram(request, message => launchStatus.Text = message, entry: entry.WithSettings(emulator, options));

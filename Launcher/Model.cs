@@ -302,6 +302,7 @@ namespace CommanderX16
         public bool SupportsSerialCard => SerialNetworkOverlay.IsKnownVersion(SerialOverlayVersion);
         public bool SupportsCalypsoCard => SerialNetworkOverlay.SupportsCalypso(SerialOverlayVersion);
         public bool SupportsIec => SerialNetworkOverlay.SupportsIec(SerialOverlayVersion);
+        public bool SupportsMeatloafNetwork => SerialNetworkOverlay.SupportsMeatloafNetwork(SerialOverlayVersion);
         [DataMember] public bool UpstreamOptions;
         [DataMember] public string Extra;
         [DataMember] public string DefaultRom;
@@ -357,6 +358,8 @@ namespace CommanderX16
         [DataMember(EmitDefaultValue = false)] public string MeatloafRoot;
         [DataMember(EmitDefaultValue = false)] public string MeatloafUrl;
         [DataMember(EmitDefaultValue = false)] public bool MeatloafReadOnly;
+        [DataMember(EmitDefaultValue = false)] public bool MeatloafNetwork;
+        [DataMember(EmitDefaultValue = false)] public bool IecSrq;
         [DataMember] public string DetachedFrom;
         public override string ToString() => string.IsNullOrEmpty(DetachedFrom) ? Name : Name + " (from " + DetachedFrom + ")";
 
@@ -707,16 +710,16 @@ namespace CommanderX16
                     "Select a working Win32 build."));
         }
 
-        internal const string MountOnly = "Mount only", LoadAndRun = "Load and run", ListDirectory = "List directory";
+        internal const string MountOnly = "Mount only", LoadAndRun = "Load and run", ListDirectory = "List directory", RunTerminal = "Run X16 terminal";
 
         internal static string MeatloafStartupScript(Emulator emulator, Profile profile, string startup)
         {
-            if (string.IsNullOrEmpty(startup) || startup == MountOnly) return null;
+            if (string.IsNullOrEmpty(startup) || startup == MountOnly || startup == RunTerminal) return null;
             if (startup != LoadAndRun && startup != ListDirectory)
                 throw new InvalidOperationException("Choose a Meatloaf startup action.");
             if (emulator?.SupportsIec != true || !emulator.UpstreamOptions || !profile.MeatloafEnabled ||
                 string.IsNullOrWhiteSpace(profile.MeatloafUrl))
-                throw new InvalidOperationException("Automatic Meatloaf startup requires an enabled device and initial HTTP(S) URL.");
+                throw new InvalidOperationException("Automatic Meatloaf startup requires an enabled device and initial URL or ML: code.");
             int device = PeripheralOptions.Id(profile.MeatloafDevice, 10, 15, "Meatloaf");
             return "LOAD\"$\"," + device.ToString(System.Globalization.CultureInfo.InvariantCulture) +
                 "\n" + (startup == LoadAndRun ? "RUN" : "LIST") + "\n";
@@ -743,7 +746,20 @@ namespace CommanderX16
                 string bundled = Path.Combine(Path.GetDirectoryName(exe), "rom.bin");
                 if (File.Exists(bundled)) options.Rom = bundled;
             }
-            string arguments = OptionArguments(emulator, options, directory, validate);
+            bool terminal = startup == RunTerminal;
+            if (terminal)
+            {
+                if (!PeripheralOptions.SupportsMeatloafNetwork(emulator) || !options.MeatloafEnabled || !options.MeatloafNetwork)
+                    throw new InvalidOperationException("X16 terminal requires an enabled Meatloaf network device (16). Select the terminal preset on the IEC tab.");
+                PeripheralOptions.DeviceMap(emulator, options, true);
+            }
+            string arguments = OptionArgumentsCore(emulator, options, directory, validate, terminal);
+            if (terminal)
+            {
+                string guest = Path.Combine(Path.GetDirectoryName(exe), "meatloaf", "PTERM-X16.PRG");
+                if (validate) CheckPath(guest, "Bundled X16 terminal");
+                arguments = "-prg " + Quote(guest) + " -run" + (arguments.Length == 0 ? "" : " " + arguments);
+            }
             if (MeatloafStartupScript(emulator, options, startup) != null)
             {
                 if (string.IsNullOrWhiteSpace(bootstrapPath))

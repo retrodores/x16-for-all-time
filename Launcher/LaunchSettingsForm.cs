@@ -28,7 +28,7 @@ namespace CommanderX16
         private readonly bool runningEmulator;
         private readonly string emuBootstrapPath;
         private readonly TextBox emuFolder = Entry();
-        private readonly ComboBox meatloafStartup = Combo(Launch.MountOnly, Launch.LoadAndRun, Launch.ListDirectory);
+        private readonly ComboBox meatloafStartup = Combo(Launch.MountOnly, Launch.LoadAndRun, Launch.ListDirectory, Launch.RunTerminal);
         private bool LaunchingNow => runOncePath != null || runningEmulator;
         public string EmuFolder => Path.GetFullPath(emuFolder.Text.Trim());
         public string RememberedEmuStartup => meatloafStartup.SelectedItem as string ?? Launch.MountOnly;
@@ -68,10 +68,15 @@ namespace CommanderX16
         private readonly Label effective = new Label {AutoSize=true};
         private readonly ErrorProvider errors = new ErrorProvider {BlinkStyle=ErrorBlinkStyle.NeverBlink};
         private bool applyingPreset;
-        private static readonly string[] PresetKeys = {"","conference","santa","guestbook","hello"};
-        private readonly CheckBox meatloafEnabled = new CheckBox {Text="Attach native Meatloaf", AutoSize=true};
+        private static readonly string[] PresetKeys = {"","conference","santa","guestbook","hello","x16files"};
+        private readonly CheckBox meatloafEnabled = new CheckBox {Text="Enable Meatloaf", AutoSize=true};
         private readonly TextBox meatloafDevice = Entry(), meatloafRoot = Entry(), meatloafUrl = Entry();
-        private readonly ComboBox meatloafPreset = Combo("Custom / None", "Conference disk", "Santa’s Good List", "Christmas Guestbook", "Conference — Hello World");
+        private readonly ComboBox meatloafPreset = Combo("Custom / None", "Conference disk", "Santa’s Good List", "Christmas Guestbook", "Conference — Hello World", "X16FILES (ML:)");
+        private readonly CheckBox meatloafNetwork=new CheckBox {Text="Network device (16)", AutoSize=true};
+        private readonly CheckBox iecSrq=new CheckBox {Text="Enable SRQ", AutoSize=true};
+        private readonly Button terminalPreset=new Button {Text="X16 terminal preset", AutoSize=true};
+        private readonly CheckBox fastSerial=new CheckBox {Text="1571 fast serial (not available)", AutoSize=true, Enabled=false};
+        private readonly TextBox firmwareImage=new TextBox {Text="Original firmware IEC bridge is under development", Enabled=false};
         private readonly CheckBox meatloafReadOnly = new CheckBox {Text="Read-only local files and HTTP", AutoSize=true};
         private readonly TableLayoutPanel iecDisk = Table(), meatloafFields = Table(), networkFields = Table();
         private readonly Label iecSupport = new Label {AutoSize=true};
@@ -179,16 +184,29 @@ namespace CommanderX16
             AddTab(tabs, "Network", networkFields);
             var iec = Table();
             AddRow(meatloafFields, Flow(meatloafEnabled,iecSupport));
-            AddRow(meatloafFields, TwoFields(Pair("Device (8–15)", meatloafDevice, Button("Find free ID",()=>PickFreeDevice(true))), Pair("PETSGI preset",meatloafPreset)));
+            AddRow(meatloafFields, TwoFields(Pair("Device (8–15)", meatloafDevice, Button("Find free ID",()=>PickFreeDevice(true))), Pair("Preset",meatloafPreset)));
             var urlRow = Table();
-            AddRow(urlRow, new Label {Text="Initial HTTP(S) URL", AutoSize=true});
+            AddRow(urlRow, new Label {Text="Initial URL or ML: code", AutoSize=true});
             meatloafUrl.Dock = DockStyle.Top;
-            meatloafUrl.AccessibleName = "Initial HTTP(S) URL";
+            meatloafUrl.AccessibleName = "Initial URL or ML: code";
             AddRow(urlRow, meatloafUrl);
             AddRow(meatloafFields,urlRow);
             AddRow(meatloafFields, TwoFields(Pair("On startup", meatloafStartup), meatloafReadOnly));
             AddRow(meatloafFields, Pair("Local file root", meatloafRoot, Button("Browse…",()=>PickFolder(meatloafRoot))));
-            AddRow(meatloafFields, meatloafHint);
+            AddRow(meatloafFields, Flow(meatloafNetwork, iecSrq, terminalPreset, meatloafHint));
+            terminalPreset.Click += (sender,args) =>
+            {
+                meatloafEnabled.Checked=true;
+                meatloafNetwork.Checked=true;
+                iecSrq.Checked=true;
+                meatloafStartup.SelectedItem=Launch.RunTerminal;
+                UpdatePreview();
+            };
+            var mlTips=new ToolTip();
+            Disposed += (sender,args)=>mlTips.Dispose();
+            mlTips.SetToolTip(meatloafNetwork,"Enables the separate TCP/Telnet IEC network device 16. It can send data even when local and HTTP writes are read-only.");
+            mlTips.SetToolTip(iecSrq,"IEC service-request interrupt on VIA1 CB1. Allows data arrival notifications; it does not enable 1571 burst mode.");
+            mlTips.SetToolTip(terminalPreset,"Enable device 16 and SRQ, then launch the bundled X16 terminal. Existing URL and other device settings are preserved.");
             AddRow(iec, meatloafFields);
             var diskHeader=Table();
             diskHeader.ColumnCount=3;
@@ -218,6 +236,8 @@ namespace CommanderX16
             AddRow(advancedPage, TwoFields(writebackEnabled, Pair("New D64 copy", iecWriteback, Button("Browse…",()=>PickOutput(iecWriteback,"D64 images (*.d64)|*.d64")))));
             AddRow(advancedPage, writebackHint);
             AddRow(advancedPage, Pair("New IEC trace CSV", iecTrace, Button("Browse…",()=>PickOutput(iecTrace,"CSV files (*.csv)|*.csv"))));
+            AddRow(advancedPage, Pair("Firmware image",firmwareImage));
+            AddRow(advancedPage, fastSerial);
             AddRow(advancedPage, Pair("Extra arguments", extra));
             AddTab(tabs,"Advanced",advancedPage);
             AddRow(launchFields,tabs,SizeType.Absolute,360);
@@ -301,7 +321,7 @@ namespace CommanderX16
                 if (!loading && !applyingPreset && meatloafPreset.SelectedIndex != 0)
                     meatloafPreset.SelectedIndex = 0;
             };
-            foreach (var box in new[] { fullscreen, autorun, serialCard, calypsoCard, legacySerial, noHostFs, iecEnabled, meatloafEnabled, meatloafReadOnly, writebackEnabled })
+            foreach (var box in new[] { fullscreen, autorun, serialCard, calypsoCard, legacySerial, noHostFs, iecEnabled, meatloafEnabled, meatloafReadOnly, meatloafNetwork, iecSrq, writebackEnabled })
                 box.CheckedChanged += (sender, args) => UpdatePreview();
             advanced.CheckedChanged += (sender, args) =>
             {
@@ -351,12 +371,16 @@ namespace CommanderX16
                 field.Parent.Enabled=disk;
             foreach(var field in new Control[]{meatloafDevice,meatloafRoot,meatloafUrl,meatloafPreset})
                 field.Parent.Enabled=meat;
+            bool networkSupport=PeripheralOptions.SupportsMeatloafNetwork(Emulator);
+            meatloafNetwork.Enabled=meat && networkSupport;
+            iecSrq.Enabled=(meat||disk) && networkSupport;
+            terminalPreset.Enabled=meat && networkSupport && runningEmulator && !legacySerial.Checked;
             meatloafReadOnly.Enabled=meat;
             meatloafStartup.Parent.Enabled=meat && runningEmulator;
-            meatloafHint.Text=!meat ? "Enable Meatloaf to use its settings. Saved values are retained." :
-                meatloafReadOnly.Checked ? "Guest HTTP(S) reads work. Local writes and HTTP POST/PUT are disabled." :
-                "Guest HTTP(S) access and HTTP POST/PUT are enabled. Local writes require a local file root.";
-            if (!runningEmulator && meat) meatloafHint.Text += " URL startup is available in Emu only.";
+            meatloafHint.Text=!supported ? "Unavailable for this emulator." :
+                !networkSupport ? "ML: / device 16 / SRQ need a newer overlay." :
+                !meat ? "Settings retained." :
+                !runningEmulator ? "Terminal startup in Emu only." : "SRQ signals incoming data.";
             string clock=advanced.Checked && advancedClock.Text.Trim().Length>0 ? advancedClock.Text.Trim() : Value(mhz);
             driveHint.Text = !disk ? "Attach a drive to use a D64." : writebackEnabled.Checked ? "Writable copy configured in Advanced." : "Read-only D64. Configure a new writable copy in Advanced." ;
             writebackEnabled.Enabled=disk && (clock=="2" || writebackEnabled.Checked);
@@ -408,6 +432,7 @@ namespace CommanderX16
         private static string PresetUrl(int index,string device)
         {
             if(index<1 || index>=PresetKeys.Length) return null;
+            if(index==5) return "ML:X16FILES";
             string[] apps={"","conference","santa","guestbook","conference"};
             string url="http://89.40.31.51/cgi-bin/x16/meatloaf/"+apps[index]+".cgi";
             if(index==4) url+="/HELLO.PRG";
@@ -496,7 +521,7 @@ namespace CommanderX16
                     snapshot.FsRoot?.Trim() ?? "", arguments, serial, address, calypso,
                     snapshot.SerialPortBMode, snapshot.SerialPortBTarget, snapshot.LegacySerial, snapshot.DisableHostFs, snapshot.HostFsDevice,
                     snapshot.IecEnabled, snapshot.IecDevice, snapshot.IecModel, snapshot.IecRom, snapshot.IecImage, snapshot.IecWriteback,
-                    snapshot.IecTrace, snapshot.EnableIecWriteback, snapshot.UseHardwareOverrides, snapshot.ClockOverrideDraft, snapshot.RamOverrideDraft, snapshot.StandardMhz, snapshot.StandardRam, snapshot.MeatloafPreset, snapshot.MeatloafEnabled, snapshot.MeatloafDevice, snapshot.MeatloafRoot, snapshot.MeatloafUrl, snapshot.MeatloafReadOnly);
+                    snapshot.IecTrace, snapshot.EnableIecWriteback, snapshot.UseHardwareOverrides, snapshot.ClockOverrideDraft, snapshot.RamOverrideDraft, snapshot.StandardMhz, snapshot.StandardRam, snapshot.MeatloafPreset, snapshot.MeatloafEnabled, snapshot.MeatloafDevice, snapshot.MeatloafRoot, snapshot.MeatloafUrl, snapshot.MeatloafReadOnly, snapshot.MeatloafNetwork, snapshot.IecSrq);
             })
                 .OrderByDescending(group => group.Contains(defaultChoice))
                 .ThenBy(group => group.Key.Cpu == "-c02" ? 0 : group.Key.Cpu == "-c816" ? 1 : 2)
@@ -615,6 +640,8 @@ namespace CommanderX16
             meatloafRoot.Text=source.MeatloafRoot ?? "";
             meatloafUrl.Text=source.MeatloafUrl ?? "";
             meatloafReadOnly.Checked=source.MeatloafReadOnly;
+            meatloafNetwork.Checked=source.MeatloafNetwork;
+            iecSrq.Checked=source.IecSrq;
             int presetIndex=Array.IndexOf(PresetKeys,source.MeatloafPreset);
             meatloafPreset.SelectedIndex=presetIndex>0 && PresetUrl(presetIndex,meatloafDevice.Text)==meatloafUrl.Text ? presetIndex : 0;
             rom.Text = source.Rom ?? "";
@@ -750,6 +777,8 @@ namespace CommanderX16
                 options.MeatloafUrl=meatloafUrl.Text.Trim();
                 options.MeatloafPreset=meatloafPreset.SelectedIndex>0 ? PresetKeys[meatloafPreset.SelectedIndex] : null;
                 options.MeatloafReadOnly=meatloafReadOnly.Checked;
+                options.MeatloafNetwork=meatloafNetwork.Checked;
+                options.IecSrq=iecSrq.Checked;
             }
         }
 
@@ -769,13 +798,14 @@ namespace CommanderX16
                     (effectiveOptions.Cpu == null ? "Default CPU" : HardwareOptions.CpuName(effectiveOptions.Cpu)) + " · " +
                     (effectiveOptions.Mhz == null ? "Default clock" : effectiveOptions.Mhz + " MHz") + " · " +
                     (effectiveOptions.Ram == null ? "Default RAM" : effectiveOptions.Ram + " KiB") + " · " +
-                    PeripheralOptions.DescribeDevices(effectiveEmulator, effectiveOptions, IsPrgLaunch);
+                    PeripheralOptions.DescribeDevices(effectiveEmulator, effectiveOptions, IsPrgLaunch || (runningEmulator && EmuStartup==Launch.RunTerminal));
                 if (runningEmulator)
                 {
                     var request = Launch.PrepareEmulator(Emulator, options, emuFolder.Text, EmuStartup, emuBootstrapPath, false);
                     preview.Text = CommandPreview(request);
                     string script = Launch.MeatloafStartupScript(Emulator, options, EmuStartup);
-                    if (script != null)
+                    if (EmuStartup==Launch.RunTerminal) startupPreview.Text="Startup: bundled PTERM-X16.PRG";
+                    else if (script != null)
                         startupPreview.Text="Startup BASIC: " + script.Trim().Replace("\n", "    then    ");
                     preview.SelectionStart=0;
                     preview.ScrollToCaret();
@@ -819,7 +849,9 @@ namespace CommanderX16
                 }
                 if(message.Contains("2 MHz") || message.Contains("writeback")) errors.SetError(writebackEnabled,message);
                 if(message.Contains("Extra arguments") || message.Contains("extra argument")) errors.SetError(extra,message);
-                if(message.Contains("HTTP(S) URL")) errors.SetError(meatloafUrl,message);
+                if(message.Contains("HTTP(S) URL") || message.Contains("ML:") || message.Contains("initial URL")) errors.SetError(meatloafUrl,message);
+                if(message.Contains("device 16") || message.Contains("Device 16") || message.Contains("terminal requires")) errors.SetError(meatloafNetwork,message);
+                if(message.Contains("PRG autoload")) errors.SetError(noHostFs,message);
             }
         }
 

@@ -54,6 +54,9 @@ try {
     $tab.SelectedIndex=2
     [Windows.Forms.Application]::DoEvents()
     Need $enabled.Checked 'Fresh Meatloaf must be enabled.'
+    $net=F $form meatloafNetwork
+    $srq=F $form iecSrq
+    Need ($net.Visible -and !$net.Enabled -and $srq.Visible -and !$srq.Enabled) 'Old overlay must show new IEC controls disabled.'
     Need ($url.Width -ge $tab.ClientSize.Width * 0.75) "URL width $($url.Width), tab $($tab.ClientSize.Width)"
     $preset.SelectedIndex=4
     $startup.SelectedItem='Load and run'
@@ -98,3 +101,48 @@ try {
     Need ($saved.MeatloafUrl -ceq $custom -and $saved.ClockOverrideDraft -eq '12') 'Dormant values did not survive Save.'
 } finally { $form.Dispose() }
 Write-Host 'Interactive launch settings validation passed.'
+
+# Verify the new controls on a fixture identifying the new capability level.
+Put $emu SerialOverlayVersion '0.6.0-preview.1'
+$form=Open-Dialog $emu $null
+try {
+    $form.Show()
+    $form.Size=[Drawing.Size]::new(988,700)
+    [Windows.Forms.Application]::DoEvents()
+    $enabled=F $form meatloafEnabled
+    $net=F $form meatloafNetwork
+    $srq=F $form iecSrq
+    $preset=F $form terminalPreset
+    $url=F $form meatloafUrl
+    $confirm=F $form confirm
+    $preview=F $form preview
+    $startup=F $form meatloafStartup
+    $tab=$enabled
+    while($tab -and $tab.GetType().Name -ne 'TabControl') {$tab=$tab.Parent}
+    $tab.SelectedIndex=2
+    [Windows.Forms.Application]::DoEvents()
+    Need ($net.Enabled -and $srq.Enabled -and $preset.Enabled -and !$srq.Checked) 'New supported controls missing or SRQ unexpectedly on.'
+    $url.Text='ML:X16FILES'
+    $preset.PerformClick()
+    Need ($net.Checked -and $srq.Checked -and $startup.SelectedItem -eq 'Run X16 terminal') 'Terminal preset did not enable its requirements.'
+    Need ($url.Text -ceq 'ML:X16FILES') 'Terminal preset overwrote mounted location.'
+    Need ($preview.Text -match '-prg .*PTERM-X16.PRG' -and $preview.Text -match '-meatloaf-network' -and $preview.Text -match '-iec-srq') 'Terminal preview missing options.'
+    Shot $form 'iec-network-terminal.png'
+    $hostId=F $form hostDevice
+    $hostId.Text='16'
+    Need (!$confirm.Enabled) 'Network device collision not rejected.'
+    $hostId.Text=''
+    $enabled.Checked=$false
+    Need ($net.Visible -and !$net.Enabled -and $net.Checked -and $srq.Visible -and !$srq.Enabled -and $srq.Checked) 'Dormant network preferences not retained.'
+    Need ($preview.Text -notmatch '-meatloaf-network|-iec-srq|-prg') 'Dormant network options leaked.'
+    $enabled.Checked=$true
+    $srq.Checked=$false
+    Need ($preview.Text -match '-meatloaf-network' -and $preview.Text -notmatch '-iec-srq') 'Polling fallback cannot be selected.'
+    $tab.SelectedIndex=3
+    [Windows.Forms.Application]::DoEvents()
+    $firmware=F $form firmwareImage
+    $fast=F $form fastSerial
+    Need ($firmware.Visible -and !$firmware.Enabled -and $fast.Visible -and !$fast.Enabled) 'Unimplemented advanced controls are not visibly disabled.'
+    Shot $form 'advanced-firmware.png'
+} finally { $form.Dispose() }
+Write-Host 'Meatloaf network, terminal, visibility and conflict UX checks passed.'

@@ -28,6 +28,7 @@ namespace CommanderX16
                 throw new InvalidOperationException("Serial address must be a free 16-byte I/O slot ($9F60–$9FF0, excluding $9FB0).");
         }
         internal static bool SupportsIec(Emulator build) => build?.UpstreamOptions == true && build.SupportsIec;
+        internal static bool SupportsMeatloafNetwork(Emulator build) => SupportsIec(build) && build.SupportsMeatloafNetwork;
         internal static bool WritebackEnabled(Profile p) => p.EnableIecWriteback ?? !string.IsNullOrWhiteSpace(p.IecWriteback);
         internal static bool HostActive(Profile p) => !p.DisableHostFs &&
             (string.IsNullOrWhiteSpace(p.SdCard) || !string.IsNullOrWhiteSpace(p.HostFsDevice));
@@ -62,6 +63,7 @@ namespace CommanderX16
             };
             if (disk) claim(Id(p.IecDevice, 9, 11, "1541"), "1541");
             if (meat) claim(Id(p.MeatloafDevice, 10, 15, "Meatloaf"), "Meatloaf");
+            if (meat && SupportsMeatloafNetwork(build) && p.MeatloafNetwork) claim(16, "Meatloaf network");
             return devices;
         }
 
@@ -77,7 +79,7 @@ namespace CommanderX16
             if (!build.UpstreamOptions) return;
             // Check raw bus options even when no peripheral is checked.
             foreach (string flag in new[]{"-iec","-iec-writeback","-iec-trace","-meatloaf","-meatloaf-device",
-                "-meatloaf-root","-meatloaf-url","-meatloaf-readonly","-hostfsdev","-nohostfs","-nohostieee","-sdcard","-serial","-fsroot"})
+                "-meatloaf-root","-meatloaf-url","-meatloaf-readonly","-meatloaf-network","-iec-srq","-meatloaf-firmware","-hostfsdev","-nohostfs","-nohostieee","-sdcard","-serial","-fsroot"})
                 if (Launch.HasExtraOption(extra,flag))
                     throw new InvalidOperationException("Move " + flag + " from Extra arguments to IEC, System or Advanced.");
             DeviceMap(build, p);
@@ -124,13 +126,24 @@ namespace CommanderX16
                 Launch.AddPath(args,"-meatloaf-root",p.MeatloafRoot,"Meatloaf local root",validate,true);
                 if (!string.IsNullOrWhiteSpace(p.MeatloafUrl))
                 {
-                    if (!Uri.TryCreate(p.MeatloafUrl.Trim(),UriKind.Absolute,out Uri url) ||
+                    string location=p.MeatloafUrl.Trim();
+                    if (location.StartsWith("ML:",StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (!SupportsMeatloafNetwork(build))
+                            throw new InvalidOperationException("ML: short codes require a newer Meatloaf overlay.");
+                        if (!System.Text.RegularExpressions.Regex.IsMatch(location, @"\AML:[A-Za-z0-9._~$*\-]+(?:[/?#][^\s""]*)?\z",
+                            System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant))
+                            throw new InvalidOperationException("Enter a valid initial URL or ML: code, such as ML:X16FILES.");
+                    }
+                    else if (!Uri.TryCreate(location,UriKind.Absolute,out Uri url) ||
                         (url.Scheme!="http" && url.Scheme!="https") || !string.IsNullOrEmpty(url.UserInfo))
-                        throw new InvalidOperationException("Enter an HTTP(S) URL without embedded credentials.");
+                        throw new InvalidOperationException("Enter an HTTP(S) URL without embedded credentials or a supported ML: code.");
                     args.AddRange(new[]{"-meatloaf-url",p.MeatloafUrl.Trim()});
                 }
                 if (p.MeatloafReadOnly) args.Add("-meatloaf-readonly");
+                if (SupportsMeatloafNetwork(build) && p.MeatloafNetwork) args.Add("-meatloaf-network");
             }
+            if (SupportsMeatloafNetwork(build) && p.IecSrq) args.Add("-iec-srq");
             if (!string.IsNullOrWhiteSpace(p.IecTrace))
             {
                 string trace = NewOutput(p.IecTrace,"IEC trace",validate);

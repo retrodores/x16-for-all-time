@@ -7,6 +7,7 @@ namespace CommanderX16
     internal static class SerialNetworkOverlay
     {
         public const string Version = "0.5.0";
+        public const string MeatloafNetworkVersion = "0.6.0-preview.1";
         private const string MultiSocketVersion = "0.4.0";
         private const string CalypsoVersion = "0.3.0";
         private const string CalypsoPatchVersion = "0.3.1";
@@ -16,7 +17,9 @@ namespace CommanderX16
 
         public static bool IsKnownVersion(string version) => SupportsCalypso(version) || version == SerialOnlyVersion || version == PreviousVersion;
 
-        public static bool SupportsIec(string version) => version == Version;
+        public static bool SupportsIec(string version) => version == Version || version == MeatloafNetworkVersion;
+
+        public static bool SupportsMeatloafNetwork(string version) => version == MeatloafNetworkVersion;
 
         public static bool SupportsCalypso(string version) => SupportsIec(version) || version == MultiSocketVersion || version == CalypsoVersion || version == CalypsoPatchVersion;
 

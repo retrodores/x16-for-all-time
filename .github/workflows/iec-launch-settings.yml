@@ -1,7 +1,7 @@
 name: IEC launch settings
 on:
   push:
-    branches: [meatloaf-iec-launch-settings, run-emu-startup, release-publish-1.0.16, launch-settings-usability]
+    branches: [meatloaf-iec-launch-settings, run-emu-startup, release-publish-1.0.16, launch-settings-usability, meatloaf-shortcodes-srq]
   workflow_dispatch:
 permissions:
   contents: read
@@ -84,6 +84,30 @@ jobs:
           SetField $profile EnableSerialCard $false
           $s=GetLaunchArgs
           if($s -match '-serialcard|-serial2') {throw "Disabled serial card received flags: $s"}
+          # Device 16 and SRQ are version-gated, with conflicts checked on
+          # every launch path. ML short-code paths survive profile snapshots.
+          SetField $emulator SerialOverlayVersion '0.6.0-preview.1'
+          SetField $profile EnableIecWriteback $false
+          SetField $profile MeatloafNetwork $true
+          SetField $profile IecSrq $true
+          SetField $profile MeatloafUrl 'ML:X16FILES'
+          $s=GetLaunchArgs
+          Need $s '-meatloaf-network'
+          Need $s '-iec-srq'
+          Need $s '-meatloaf-url ML:X16FILES'
+          SetField $profile HostFsDevice '16'
+          Reject 'Device 16 is occupied'
+          SetField $profile HostFsDevice $null
+          SetField $profile MeatloafUrl 'ML:'
+          Reject 'valid initial URL'
+          SetField $profile MeatloafUrl 'ML:X16FILES'
+          SetField $emulator SerialOverlayVersion '0.5.0'
+          Reject 'short codes require'
+          SetField $profile MeatloafUrl 'http://example.test'
+          $s=GetLaunchArgs
+          if($s -match '-iec-srq|-meatloaf-network') {throw 'Older overlay received new IEC flags.'}
+          SetField $profile MeatloafNetwork $false
+          SetField $profile IecSrq $false
           Write-Host 'IEC allocation, clocks, network options and legacy compatibility passed.'
           # New defaults, disabled fields, and allocations unrelated to active IEC.
           $snap=$pType.GetMethod('Snapshot',$flags)
