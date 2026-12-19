@@ -281,7 +281,7 @@ namespace CommanderX16
             }
             catch (Exception error)
             {
-                historyStatus.Text = replay.BareEmulator ? "Could not run emulator" : "Could not run program";
+                historyStatus.Text = "Could not run program";
                 LauncherDialogs.Message(this, error.Message, "Run from History");
             }
             finally
