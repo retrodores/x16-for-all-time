@@ -109,7 +109,7 @@ and D64s are required only for the 1541.
 ### Meatloaf short codes and IEC networking (preview)
 
 With the corresponding 0.6.0 preview overlay, enable Meatloaf in IEC and enter
-a full HTTP(S) URL or a short code such as \`ML:X16FILES\` in the wide mount field.
+a full HTTP(S) URL or a short code such as `ML:X16FILES` in the wide mount field.
 The separate Network device (16) option enables TCP/Telnet IEC networking.
 Enable SRQ to receive data-ready interrupts, or leave it off for polling.
 

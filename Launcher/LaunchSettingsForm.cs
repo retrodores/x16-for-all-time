@@ -76,7 +76,7 @@ namespace CommanderX16
         private readonly CheckBox iecSrq=new CheckBox {Text="Enable SRQ", AutoSize=true};
         private readonly Button terminalPreset=new Button {Text="X16 terminal preset", AutoSize=true};
         private readonly CheckBox fastSerial=new CheckBox {Text="1571 fast serial (not available)", AutoSize=true, Enabled=false};
-        private readonly TextBox firmwareImage=new TextBox {Text="Original firmware IEC bridge is under development", Enabled=false};
+        private readonly TextBox firmwareImage=new TextBox {Text="IEC bridge in development", Enabled=false};
         private readonly CheckBox meatloafReadOnly = new CheckBox {Text="Read-only local files and HTTP", AutoSize=true};
         private readonly TableLayoutPanel iecDisk = Table(), meatloafFields = Table(), networkFields = Table();
         private readonly Label iecSupport = new Label {AutoSize=true};
@@ -185,12 +185,8 @@ namespace CommanderX16
             var iec = Table();
             AddRow(meatloafFields, Flow(meatloafEnabled,iecSupport));
             AddRow(meatloafFields, TwoFields(Pair("Device (8–15)", meatloafDevice, Button("Find free ID",()=>PickFreeDevice(true))), Pair("Preset",meatloafPreset)));
-            var urlRow = Table();
-            AddRow(urlRow, new Label {Text="Initial URL or ML: code", AutoSize=true});
-            meatloafUrl.Dock = DockStyle.Top;
             meatloafUrl.AccessibleName = "Initial URL or ML: code";
-            AddRow(urlRow, meatloafUrl);
-            AddRow(meatloafFields,urlRow);
+            AddRow(meatloafFields, Pair("Initial URL / ML: code", meatloafUrl));
             AddRow(meatloafFields, TwoFields(Pair("On startup", meatloafStartup), meatloafReadOnly));
             AddRow(meatloafFields, Pair("Local file root", meatloafRoot, Button("Browse…",()=>PickFolder(meatloafRoot))));
             AddRow(meatloafFields, Flow(meatloafNetwork, iecSrq, terminalPreset, meatloafHint));
@@ -236,8 +232,7 @@ namespace CommanderX16
             AddRow(advancedPage, TwoFields(writebackEnabled, Pair("New D64 copy", iecWriteback, Button("Browse…",()=>PickOutput(iecWriteback,"D64 images (*.d64)|*.d64")))));
             AddRow(advancedPage, writebackHint);
             AddRow(advancedPage, Pair("New IEC trace CSV", iecTrace, Button("Browse…",()=>PickOutput(iecTrace,"CSV files (*.csv)|*.csv"))));
-            AddRow(advancedPage, Pair("Firmware image",firmwareImage));
-            AddRow(advancedPage, fastSerial);
+            AddRow(advancedPage, TwoFields(Pair("Firmware image",firmwareImage),fastSerial));
             AddRow(advancedPage, Pair("Extra arguments", extra));
             AddTab(tabs,"Advanced",advancedPage);
             AddRow(launchFields,tabs,SizeType.Absolute,360);
