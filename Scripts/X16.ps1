@@ -93,14 +93,14 @@ function Install-X16Release($Release, [string]$Destination, [bool]$Overwrite, [b
         }
         if ($SerialOverlay) {
             $step = 'Serial/Network overlay download'
-            Show-Stage "Downloading Serial/Network overlay 0.3.0..."
+            Show-Stage "Downloading Serial/Network overlay 0.4.0..."
             $overlayZip = Join-Path $stage 'serial-network.zip'
             $overlayFiles = Join-Path $stage 'serial-network'
-            Download-X16File 'https://github.com/oodler577/x16-emulator/releases/download/serial-network-v0.3.0/x16emu-serial-network-windows-x86_64.zip' $overlayZip 120
+            Download-X16File 'https://github.com/oodler577/x16-emulator/releases/download/serial-network-v0.4.0/x16emu-serial-network-windows-x86_64.zip' $overlayZip 120
             $step = 'Serial/Network overlay verification'
             Show-Stage "Verifying Serial/Network overlay..."
             if ((Get-FileHash -LiteralPath $overlayZip -Algorithm SHA256).Hash -ne
-                '774e1d5268139f0780b6d7197cc7676378a28da14c1d5e4ad3c94a5526d40209') {
+                '30f51e49c6231dd4130a788ff4ac88ced4f2f7360da424e04f46d47cb05dc999') {
                 throw 'The Serial/Network ZIP did not match the published checksum.'
             }
             $step = 'Serial/Network overlay extraction'
@@ -112,10 +112,10 @@ function Install-X16Release($Release, [string]$Destination, [bool]$Overwrite, [b
             }
             $overlayExe = Get-Item -LiteralPath (Join-Path $overlayFiles 'x16emu.exe')
             $baseRom = Join-Path $exes[0].DirectoryName 'rom.bin'
-            if ($overlayExe.Length -ne 1017649 -or
+            if ($overlayExe.Length -ne 1028262 -or
                 (Get-FileHash -LiteralPath $overlayExe.FullName -Algorithm SHA256).Hash -ne
-                'f79d3c11d517cc25b669224d1594ace9cbcfd7d2c7b1efdb0b956dba2431071f') {
-                throw 'The Serial/Network executable did not match the 0.3.0 release.'
+                '9f4383e01c61c03ef32a2b03da0947dba65cb68ebcb2ee667c40cb828390f853') {
+                throw 'The Serial/Network executable did not match the 0.4.0 release.'
             }
             if ((Get-FileHash -LiteralPath $baseRom -Algorithm SHA256).Hash -ne
                 'b81654cc8c87ed96e3ffc7c8e7c312c9f3b7b870c7bb34de61e61eac931b819a') {

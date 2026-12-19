@@ -6,12 +6,16 @@ namespace CommanderX16
 {
     internal static class SerialNetworkOverlay
     {
-        public const string Version = "0.3.0";
+        public const string Version = "0.4.0";
+        private const string CalypsoVersion = "0.3.0";
+        private const string CalypsoPatchVersion = "0.3.1";
         private const string SerialOnlyVersion = "0.2.1";
         private const string PreviousVersion = "0.2.0";
         private const string R49RomHash = "b81654cc8c87ed96e3ffc7c8e7c312c9f3b7b870c7bb34de61e61eac931b819a";
 
-        public static bool IsKnownVersion(string version) => version == Version || version == SerialOnlyVersion || version == PreviousVersion;
+        public static bool IsKnownVersion(string version) => SupportsCalypso(version) || version == SerialOnlyVersion || version == PreviousVersion;
+
+        public static bool SupportsCalypso(string version) => version == Version || version == CalypsoVersion || version == CalypsoPatchVersion;
 
         public static bool Supports(Release release) => Environment.Is64BitOperatingSystem &&
             MainForm.Same(release?.Tag, "r49") && MainForm.Same(release?.Asset, "x16emu_win64-r49.zip");
@@ -26,8 +30,16 @@ namespace CommanderX16
                 string executableHash;
                 switch (exe.Length)
                 {
-                    case 1017649:
+                    case 1028262:
                         version = Version;
+                        executableHash = "9f4383e01c61c03ef32a2b03da0947dba65cb68ebcb2ee667c40cb828390f853";
+                        break;
+                    case 1018198:
+                        version = CalypsoPatchVersion;
+                        executableHash = "79092a50ce99d4ee8a67cd0c6fb3596c03ffde09f36b76aad45aef45c2535d9e";
+                        break;
+                    case 1017649:
+                        version = CalypsoVersion;
                         executableHash = "f79d3c11d517cc25b669224d1594ace9cbcfd7d2c7b1efdb0b956dba2431071f";
                         break;
                     case 1014736:

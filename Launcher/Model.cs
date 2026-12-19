@@ -294,7 +294,7 @@ namespace CommanderX16
         [DataMember] public string InstallRoot;
         [DataMember(EmitDefaultValue = false)] public string SerialOverlayVersion;
         public bool SupportsSerialCard => SerialNetworkOverlay.IsKnownVersion(SerialOverlayVersion);
-        public bool SupportsCalypsoCard => SerialOverlayVersion == SerialNetworkOverlay.Version;
+        public bool SupportsCalypsoCard => SerialNetworkOverlay.SupportsCalypso(SerialOverlayVersion);
         [DataMember] public bool UpstreamOptions;
         [DataMember] public string Extra;
         [DataMember] public string DefaultRom;
