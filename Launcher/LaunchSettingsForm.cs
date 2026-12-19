@@ -53,6 +53,7 @@ namespace CommanderX16
         private readonly ComboBox iecModel = Combo("1541", "1541-II");
         private readonly CheckBox meatloafEnabled = new CheckBox {Text="Attach native Meatloaf", AutoSize=true};
         private readonly TextBox meatloafDevice = Entry(), meatloafRoot = Entry(), meatloafUrl = Entry();
+        private readonly ComboBox meatloafPreset = Combo("Choose PETSGI endpoint", "Conference disk", "Santa’s Good List", "Christmas Guestbook");
         private readonly CheckBox meatloafReadOnly = new CheckBox {Text="Read-only local files and HTTP", AutoSize=true};
         private readonly TableLayoutPanel iecDisk = Table(), meatloafFields = Table(), networkFields = Table();
         private readonly Label iecSupport = new Label {AutoSize=true};
@@ -171,6 +172,7 @@ namespace CommanderX16
             AddRow(meatloafFields, meatloafEnabled);
             AddRow(meatloafFields, Pair("Device (8–15)", meatloafDevice));
             AddRow(meatloafFields, Pair("Local file root", meatloafRoot, Button("Browse…",()=>PickFolder(meatloafRoot))));
+            AddRow(meatloafFields, Pair("PETSGI preset",meatloafPreset));
             AddRow(meatloafFields, Pair("Initial HTTP(S) URL", meatloafUrl));
             AddRow(meatloafFields, meatloafReadOnly);
             meatloafFields.Margin=new Padding(10,0,0,0);
@@ -224,6 +226,8 @@ namespace CommanderX16
                 box.SelectedIndexChanged += (sender, args) => UpdatePreview();
             foreach (var box in new[] { gif, extra, rom, sd, fs, advancedClock, advancedRam, serialAddress, serialBTarget, hostDevice, iecDevice, iecRom, iecImage, iecWriteback, iecTrace, meatloafDevice, meatloafRoot, meatloafUrl })
                 box.TextChanged += (sender, args) => UpdatePreview();
+            meatloafPreset.SelectedIndexChanged += (sender,args) => { if(!loading) ApplyMeatloafPreset(); };
+            meatloafDevice.TextChanged += (sender,args) => { if(!loading && meatloafPreset.SelectedIndex>0) ApplyMeatloafPreset(); };
             foreach (var box in new[] { fullscreen, autorun, serialCard, calypsoCard, legacySerial, noHostFs, iecEnabled, meatloafEnabled, meatloafReadOnly })
                 box.CheckedChanged += (sender, args) => UpdatePreview();
             advanced.CheckedChanged += (sender, args) =>
@@ -260,7 +264,7 @@ namespace CommanderX16
             meatloafEnabled.Enabled=supported && (!legacySerial.Checked || meat);
             foreach(var field in new Control[]{iecDevice,iecModel,iecRom,iecImage,iecWriteback})
                 field.Parent.Enabled=disk;
-            foreach(var field in new Control[]{meatloafDevice,meatloafRoot,meatloafUrl})
+            foreach(var field in new Control[]{meatloafDevice,meatloafRoot,meatloafUrl,meatloafPreset})
                 field.Parent.Enabled=meat;
             meatloafReadOnly.Enabled=meat;
             string clock=advanced.Checked && advancedClock.Text.Trim().Length>0 ? advancedClock.Text.Trim() : Value(mhz);
@@ -274,6 +278,16 @@ namespace CommanderX16
             noHostFs.Enabled=upstream;
             hostDevice.Parent.Enabled=upstream && !noHostFs.Checked;
             fs.Parent.Enabled=upstream && !noHostFs.Checked;
+        }
+        private void ApplyMeatloafPreset()
+        {
+            int index=meatloafPreset.SelectedIndex;
+            if(index<1) return;
+            string[] apps={"","conference","santa","guestbook"};
+            string url="http://89.40.31.51/cgi-bin/x16/meatloaf/"+apps[index]+".cgi";
+            if(index>1 && int.TryParse(meatloafDevice.Text,out int unit) && unit>=8 && unit<=15 && unit!=10)
+                url+="?unit="+unit;
+            meatloafUrl.Text=url;
         }
         private void PickFolder(TextBox box)
         {
@@ -475,6 +489,7 @@ namespace CommanderX16
             meatloafRoot.Text=source.MeatloafRoot ?? "";
             meatloafUrl.Text=source.MeatloafUrl ?? "";
             meatloafReadOnly.Checked=source.MeatloafReadOnly;
+            meatloafPreset.SelectedIndex=0;
             rom.Text = source.Rom ?? "";
             sd.Text = source.SdCard ?? "";
             fs.Text = source.FsRoot ?? "";

@@ -29,30 +29,29 @@ jobs:
           $method=$launch.GetMethod('OptionArguments',$flags)
           $emulator=[Activator]::CreateInstance($eType,$true)
           $profile=[Activator]::CreateInstance($pType,$true)
-          function Set($obj,$name,$value) { $obj.GetType().GetField($name).SetValue($obj,$value) }
-          function Args { $method.Invoke($null,@($emulator,$profile,$null,$false)) }
+          function SetField($obj,$name,$value) { $obj.GetType().GetField($name).SetValue($obj,$value) }
+          function GetLaunchArgs { $method.Invoke($null,@($emulator,$profile,$null,$false)) }
           function Need($s,$pattern) { if ($s -notmatch $pattern) {throw "Missing $pattern in $s"} }
           function Reject($pattern) {
-            try { $s=Args; throw "Unexpected success: $s" }
-            catch {
-              if ($_.Exception.ToString() -notmatch $pattern) {throw}
-            }
+            try { $s=GetLaunchArgs }
+            catch { if ($_.Exception.ToString() -notmatch $pattern) {throw}; return }
+            throw "Unexpected success: $s"
           }
-          Set $emulator Exe 'C:\test\x16emu.exe'
-          Set $emulator SerialOverlayVersion '0.5.0'
-          Set $emulator UpstreamOptions $true
-          Set $profile EnableSerialCard $true
-          Set $profile EnableCalypsoCard $true
-          Set $profile SerialCardAddress '9fc0'
-          Set $profile SerialPortBMode 'TCP'
-          Set $profile SerialPortBTarget '127.0.0.1:1234'
-          Set $profile IecEnabled $true
-          Set $profile IecRom 'C:\test\dos.rom'
-          Set $profile IecImage 'C:\test\disk.d64'
-          Set $profile MeatloafEnabled $true
-          Set $profile MeatloafUrl 'http://example.test/disk.cgi'
-          Set $profile MeatloafReadOnly $true
-          $s=Args
+          SetField $emulator Exe 'C:\test\x16emu.exe'
+          SetField $emulator SerialOverlayVersion '0.5.0'
+          SetField $emulator UpstreamOptions $true
+          SetField $profile EnableSerialCard $true
+          SetField $profile EnableCalypsoCard $true
+          SetField $profile SerialCardAddress '9fc0'
+          SetField $profile SerialPortBMode 'TCP'
+          SetField $profile SerialPortBTarget '127.0.0.1:1234'
+          SetField $profile IecEnabled $true
+          SetField $profile IecRom 'C:\test\dos.rom'
+          SetField $profile IecImage 'C:\test\disk.d64'
+          SetField $profile MeatloafEnabled $true
+          SetField $profile MeatloafUrl 'http://example.test/disk.cgi'
+          SetField $profile MeatloafReadOnly $true
+          $s=GetLaunchArgs
           Need $s '-serialcard 9fc0'
           Need $s '-serial2 127.0.0.1:1234'
           Need $s '-calypsocard'
@@ -60,29 +59,29 @@ jobs:
           Need $s '-meatloaf -meatloaf-device 10'
           Need $s '-meatloaf-url http://example.test/disk.cgi'
           Need $s '-meatloaf-readonly'
-          Set $profile MeatloafDevice '9'
+          SetField $profile MeatloafDevice '9'
           Reject 'different device IDs'
-          Set $profile MeatloafDevice '8'
+          SetField $profile MeatloafDevice '8'
           Reject 'occupied by HostFS'
-          Set $profile DisableHostFs $true
-          Need (Args) '-nohostfs'
-          Set $profile SdCard 'C:\test\sd.img'
+          SetField $profile DisableHostFs $true
+          Need (GetLaunchArgs) '-nohostfs'
+          SetField $profile SdCard 'C:\test\sd.img'
           Reject 'occupied by the SD card'
-          Set $profile SdCard $null
-          Set $profile MeatloafDevice '10'
-          Set $profile DisableHostFs $false
-          Set $profile LegacySerial $true
+          SetField $profile SdCard $null
+          SetField $profile MeatloafDevice '10'
+          SetField $profile DisableHostFs $false
+          SetField $profile LegacySerial $true
           Reject 'cannot share'
-          Set $profile LegacySerial $false
-          Set $profile IecWriteback 'C:\test\new.d64'
+          SetField $profile LegacySerial $false
+          SetField $profile IecWriteback 'C:\test\new.d64'
           Reject '2 MHz'
-          Set $profile Mhz '2'
-          Need (Args) '-iec-writeback'
-          Set $emulator SerialOverlayVersion '0.4.0'
-          $s=Args
+          SetField $profile Mhz '2'
+          Need (GetLaunchArgs) '-iec-writeback'
+          SetField $emulator SerialOverlayVersion '0.4.0'
+          $s=GetLaunchArgs
           if($s -match '-iec |-meatloaf') {throw "Older overlay received IEC flags: $s"}
           Need $s '-serial2 127.0.0.1:1234'
-          Set $profile EnableSerialCard $false
-          $s=Args
+          SetField $profile EnableSerialCard $false
+          $s=GetLaunchArgs
           if($s -match '-serialcard|-serial2') {throw "Disabled serial card received flags: $s"}
           Write-Host 'IEC allocation, clocks, network options and legacy compatibility passed.'
