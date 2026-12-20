@@ -1,0 +1,25 @@
+name: Launcher UI quick verification
+on:
+  push:
+    branches: [launcher-ux-verification]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ux:
+    runs-on: windows-2022
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: microsoft/setup-msbuild@v2
+      - name: Compile C sharp launcher
+        shell: powershell
+        run: msbuild Launcher/Launcher.csproj /p:Configuration=Release /v:minimal
+      - name: Profile layouts and activity states
+        shell: powershell
+        run: .\Scripts\WindowsGopher\LaunchSettingsUx.ps1 -AssemblyPath Launcher/bin/Release/X16ForAllTime.exe -Output (Join-Path $env:RUNNER_TEMP 'launch-ux')
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ux-screenshots
+          path: ${{ runner.temp }}/launch-ux/*.png
