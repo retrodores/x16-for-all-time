@@ -37,9 +37,22 @@ default. The stable overlay and original firmware remain separate.
   A live ML:X16DEMO64 listing and PTERM-X16 loopback receive via original
   firmware device 16 have passed, including real SRQ notification in the
   terminal at 8 MHz and calibrated 2 MHz.
-  Actual burst serial, continuous reset/persistence, and Windows runtime
-  validation remain incomplete. The firmware and 1571 burst controls
-  remain unavailable; no ROM is silently retimed by the launcher.
+  A separate Linux research adapter now clocks actual DATA bits on SRQ
+  (VIA shift-input and T2 shift-output); an independent electrical fixture
+  verifies every byte value at 2 and 8 MHz and an R49 guest demonstrates
+  bidirectional shifting at the same physical clock rate. The separate
+  ESP32-S3 fast-serial candidate compiles its IEC handler but requires
+  complete firmware boot, negotiation, directory/PRG, ML: and PTERM tests.
+  This is not yet 1571 U0 block/burst command support. Near-real-time
+  performance, continuous reset/persistence, physical wiring and Windows
+  runtime validation remain incomplete.
+
+  Keep the current native Meatloaf profile and SRQ notification option
+  exactly as they operate now. When the firmware backend is actually
+  supported, present it as an explicit separate backend choice, with a
+  separately gated fast-serial option and clear status. Do not label
+  ordinary SRQ notification as burst; no unsupported options should
+  launch silently, and no ROM is silently retimed by the launcher.
   [Research notes](https://github.com/oodler577/x16-emulator/blob/research/meatloaf-firmware-runtime/docs/MEATLOAF-FIRMWARE.md).
 
 Use with trusted programs. Native Meatloaf read-only protects file and HTTP
