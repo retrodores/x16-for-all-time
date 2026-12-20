@@ -1,7 +1,8 @@
 """Reproduce the user's exact public short-code and HTTP LOAD commands
 against the published native overlay, outside any MSYS2 environment. Do not RUN."""
 from pathlib import Path
-import hashlib, io, os, subprocess, tempfile, time, urllib.request, zipfile
+import argparse, hashlib, io, os, subprocess, tempfile, time, urllib.request, zipfile
+parser=argparse.ArgumentParser();parser.add_argument("--candidate",type=Path);args=parser.parse_args()
 def fetch(url,sha):
     data=urllib.request.urlopen(url,timeout=45).read()
     assert hashlib.sha256(data).hexdigest()==sha
@@ -10,9 +11,13 @@ out=Path("native-live-evidence").resolve()
 out.mkdir()
 with tempfile.TemporaryDirectory(prefix="native-live-") as td:
     root=Path(td)
-    exe=root/"overlay"/"x16emu.exe"
-    fetch("https://github.com/oodler577/x16-emulator/releases/download/serial-network-v0.6.0-preview.2/x16emu-serial-network-windows-x86_64.zip","c751331d9c46f6f04e60ac3f87d586d2dfdf8c727662301935817ae28bc6a633").extractall(exe.parent)
-    assert hashlib.sha256(exe.read_bytes()).hexdigest()=="0ee01a894382195c867e5d1b1c6e6943405d06aa43987f81e02002a31ec55087"
+    if args.candidate:
+        exe=args.candidate.resolve()
+        assert exe.is_file() and (exe.parent/"curl-ca-bundle.crt").is_file()
+    else:
+        exe=root/"overlay"/"x16emu.exe"
+        fetch("https://github.com/oodler577/x16-emulator/releases/download/serial-network-v0.6.0-preview.2/x16emu-serial-network-windows-x86_64.zip","c751331d9c46f6f04e60ac3f87d586d2dfdf8c727662301935817ae28bc6a633").extractall(exe.parent)
+        assert hashlib.sha256(exe.read_bytes()).hexdigest()=="0ee01a894382195c867e5d1b1c6e6943405d06aa43987f81e02002a31ec55087"
     rom=root/"rom.bin"
     rom.write_bytes(fetch("https://github.com/X16Community/x16-emulator/releases/download/r49/x16emu_linux-x86_64-r49.zip","efb2d4ad36ae4244370004891aa67bdf85d2ec01b42b7f12f97b48b62aff009d").read("rom.bin"))
     env=dict(os.environ,SDL_VIDEODRIVER="dummy",SDL_AUDIODRIVER="dummy")
@@ -38,4 +43,23 @@ with tempfile.TemporaryDirectory(prefix="native-live-") as td:
             passed=b"LOADING FROM" in s and b"TEST-DONE" in s and b"ERROR" not in s
             print(mhz,name,"PASS" if passed else "FAIL",repr(s[-600:]))
             if not passed:failures.append((mhz,name))
+    # Mirror the launcher's read-only Hello World startup mount, then load
+    # an absolute URL and a short code in the SAME session.
+    for mhz in (2,8):
+        d=root/f"mounted-{mhz}";d.mkdir()
+        script=d/"test.bas"
+        script.write_bytes(b'LOAD"$",10\nPRINT"HELLO-";"LOAD"\nLOAD"HTTP://X16FILES.COM/ML/RNBWTEXT.PRG",10\nPRINT"HTTP-";"LOAD"\nLOAD"ML:X16RAINBOWTEXT",10\nPRINT"ML-";"LOAD"\n')
+        log=out/f"mounted-{mhz}.log"
+        with log.open("wb") as f:
+            p=subprocess.Popen([str(exe),"-rom",str(rom),"-mhz",str(mhz),"-warp","-echo","raw","-sound","none","-bas",str(script),"-meatloaf","-meatloaf-url","http://89.40.31.51/cgi-bin/x16/meatloaf/conference.cgi/HELLO.PRG"],cwd=d,env=env,stdout=f,stderr=subprocess.STDOUT)
+            try:
+                until=time.monotonic()+50
+                while p.poll() is None and time.monotonic()<until and b"ML-LOAD" not in log.read_bytes():time.sleep(.05)
+            finally:
+                if p.poll() is None:p.kill()
+                p.wait()
+        s=log.read_bytes()
+        passed=s.count(b"LOADING FROM")==3 and b"ML-LOAD" in s and b"ERROR" not in s
+        print(mhz,"mounted","PASS" if passed else "FAIL",repr(s[-900:]))
+        if not passed:failures.append((mhz,"mounted"))
     if failures:raise SystemExit(f"Failures: {failures}")

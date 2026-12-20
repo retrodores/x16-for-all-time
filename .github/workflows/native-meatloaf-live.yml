@@ -1,4 +1,4 @@
-name: Native Meatloaf published Windows overlay live HTTP and ML diagnostic
+name: Native Meatloaf portable Windows TLS candidate
 on:
   push:
     branches: [native-meatloaf-live-windows-diagnostics]
@@ -8,14 +8,53 @@ permissions:
 jobs:
   live:
     runs-on: windows-2022
-    timeout-minutes: 8
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - name: Exact published portable overlay live LOADs
+      - uses: actions/checkout@v4
+        with:
+          repository: oodler577/x16-emulator
+          ref: b01a4af74401a6fd7fc1fb7f1ccc0695b07c271f
+          path: emulator-source
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-SDL2
+            mingw-w64-ucrt-x86_64-zlib
+            mingw-w64-ucrt-x86_64-curl
+            mingw-w64-ucrt-x86_64-libssh2
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-python
+      - name: Build isolated native TLS candidate and run IEC regressions
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          cd emulator-source
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DENABLE_FLUIDSYNTH=OFF -DENABLE_TRACE=OFF -DENABLE_LTO=OFF -DBUILD_SERIALCARD_TESTS=ON
+          cmake --build build --target x16emu iec_bus_test --parallel 4
+          python tests/fetch_test_rom.py
+          build/iec_bus_test.exe
+          python tests/test_meatloaf.py --emulator build/x16emu.exe --rom build/test-rom.bin
+          python tests/test_meatloaf_network.py --emulator build/x16emu.exe --rom build/test-rom.bin
+          python tests/test_meatloaf_terminal.py --emulator build/x16emu.exe --rom build/test-rom.bin
+          mkdir -p ../native-package
+          cp build/x16emu.exe ../native-package/
+          python packaging/windows_dependencies.py ../native-package/x16emu.exe /ucrt64/bin
+      - name: Live HTTP HTTPS and official ML resolver in portable candidate
         shell: powershell
-        run: python -u Scripts/WindowsFirmware/VerifyNativeLive.py
+        run: python -u Scripts/WindowsFirmware/VerifyNativeLive.py --candidate native-package/x16emu.exe
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: native-meatloaf-live
           path: native-live-evidence/**
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: native-meatloaf-TLS-candidate
+          path: native-package/**
