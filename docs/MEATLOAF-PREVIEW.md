@@ -27,10 +27,14 @@ default. The stable overlay and original firmware remain separate.
   selected startup directory. It is an X16-native application, not the C64
   PTERM binary.
 - Actual ESP32 firmware is not a usable or supported emulator backend.
-  The isolated Linux research build can communicate with the original
-  firmware over IEC, but integrated directory, timing, networking and
-  Windows runtime validation are incomplete. The firmware backend and
-  1571 burst controls remain unavailable.
+  The isolated Linux research build has completed a full root directory
+  LOAD/LIST and byte-verified PRG LOAD through stock R49 at 8 MHz. A
+  separate, explicitly selected private R49 IEC-timing copy also passes
+  those tests at 2 MHz; an unmodified 2 MHz ROM still stalls.
+  Performance remains far from interactive, and actual firmware
+  networking, SRQ/burst, persistence and Windows runtime validation
+  remain incomplete. The firmware backend and 1571 burst controls
+  remain unavailable; no ROM is silently retimed by the launcher.
   [Research notes](https://github.com/oodler577/x16-emulator/blob/research/meatloaf-firmware-runtime/docs/MEATLOAF-FIRMWARE.md).
 
 Use with trusted programs. Native Meatloaf read-only protects file and HTTP
