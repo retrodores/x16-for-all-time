@@ -36,6 +36,6 @@ with tempfile.TemporaryDirectory(prefix="native-live-") as td:
                     p.wait()
             s=log.read_bytes()
             passed=b"LOADING FROM" in s and b"TEST-DONE" in s and b"ERROR" not in s
-            print(mhz,name,"PASS" if passed else "FAIL",s[-600:].decode("ascii","replace").replace("\r","\n"))
+            print(mhz,name,"PASS" if passed else "FAIL",repr(s[-600:]))
             if not passed:failures.append((mhz,name))
     if failures:raise SystemExit(f"Failures: {failures}")
