@@ -63,12 +63,13 @@ namespace CommanderX16
         {
             if (screenLoading) return;
             screenLoading = true;
+            UseWaitCursor = true;
             screenActivity = message;
             RefreshGlobalActivity();
             try { await Task.Delay(40); if (!IsDisposed) Attempt(open); }
             finally { EndScreenLoading(); }
         }
-        private void EndScreenLoading() { screenLoading = false; RefreshGlobalActivity(); }
+        private void EndScreenLoading() { screenLoading = false; UseWaitCursor = false; RefreshGlobalActivity(); }
         private async Task VerifySelectedOverlay()
         {
             if (verifyingOverlay || SelectedEmulator == null) return;

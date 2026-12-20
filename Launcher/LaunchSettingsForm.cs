@@ -36,7 +36,7 @@ namespace CommanderX16
             ? RememberedEmuStartup : Launch.MountOnly;
         private readonly ComboBox builds = Combo(), profiles = ProfileCombo();
         private readonly Label overlayVersion = new Label { AutoSize = true, AccessibleName = "Detected serial/network overlay" };
-        private readonly Button togglePreview = Button("Hide arguments");
+        private readonly Button togglePreview = Button("Show arguments");
         private readonly ComboBox cpu = OptionsFor(HardwareOptions.Cpu, HardwareOptions.CpuName);
         private readonly ComboBox mhz = OptionsFor(HardwareOptions.Clock,
             value => value + " MHz" + (value == "8" ? " (standard)" : ""));
@@ -200,7 +200,8 @@ namespace CommanderX16
             AddRow(meatloafFields, LaunchPair("Initial URL / ML: code", meatloafUrl));
             AddRow(meatloafFields, TwoFields(LaunchPair("On startup", meatloafStartup), meatloafReadOnly));
             AddRow(meatloafFields, LaunchPair("Local file root", meatloafRoot, Button("Browse…",()=>PickFolder(meatloafRoot))));
-            AddRow(meatloafFields, Flow(meatloafNetwork, iecSrq, terminalPreset, meatloafHint));
+            AddRow(meatloafFields, Flow(meatloafNetwork, iecSrq, terminalPreset));
+            AddRow(meatloafFields, meatloafHint);
             terminalPreset.Click += (sender,args) =>
             {
                 meatloafEnabled.Checked=true;
@@ -260,7 +261,6 @@ namespace CommanderX16
             WrapText(startupPreview,body);
             WrapText(writebackHint,advancedPage);
             WrapText(driveHint,iecDisk);
-            var commandLabel=new Label { Text = program == null && !LaunchingNow ? "Arguments preview" : "Command preview", AutoSize = true };
             startupPreview.Margin=new Padding(18,3,3,3);
             copyStartupBasic.AccessibleName="Copy BASIC startup commands";
             copyStartupBasic.Visible=runningEmulator;
@@ -278,9 +278,10 @@ namespace CommanderX16
                 try { if (!string.IsNullOrEmpty(preview.Text)) Clipboard.SetText(overlayVersion.Text + Environment.NewLine + "Executable: " + (Emulator?.Exe ?? "(none)") + Environment.NewLine + preview.Text); }
                 catch (Exception error) { LauncherDialogs.Message(this,error.Message,"Copy arguments"); }
             });
-            AddRow(body, Flow(commandLabel,togglePreview,copyArgs,copyStartupBasic));
+            startupPreview.Visible=runningEmulator;
             AddRow(body,startupPreview);
-            AddRow(body, preview, SizeType.Absolute, 52);
+            preview.Visible=false;
+            AddRow(body, preview, SizeType.Absolute, 0);
             var previewRow = body.RowStyles[body.RowCount-1];
             togglePreview.AccessibleName = "Show or hide command preview";
             togglePreview.Click += (sender,args) =>
@@ -294,8 +295,8 @@ namespace CommanderX16
             var cancel = Button("Cancel");
             cancel.DialogResult = DialogResult.Cancel;
             confirm = Button(LaunchingNow ? "Run" : "Save", Confirm);
-            var actions = clearAction == null ? Flow(confirm, cancel)
-                : Flow(confirm, Button(clearAction, () => DialogResult = DialogResult.Abort), cancel);
+            var actions = clearAction == null ? Flow(confirm, cancel, togglePreview, copyArgs, copyStartupBasic)
+                : Flow(confirm, Button(clearAction, () => DialogResult = DialogResult.Abort), cancel, togglePreview, copyArgs, copyStartupBasic);
             var layout = Table();
             layout.AutoSize = false;
             layout.Dock = DockStyle.Fill;

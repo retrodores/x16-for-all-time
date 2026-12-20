@@ -69,12 +69,14 @@ try {
     Shot $form 'iec.png'
     $largeHeight=$tab.Height
     $toggle=F $form togglePreview
+    Need (!$preview.Visible) 'Arguments should start collapsed.'
     $toggle.PerformClick()
     [Windows.Forms.Application]::DoEvents()
-    Need (!$preview.Visible -and $tab.Height -gt $largeHeight+20) 'Hiding arguments failed to give space back to tabs.'
+    Need ($preview.Visible -and $tab.Height -lt $largeHeight-20) 'Showing arguments did not resize the tab area.'
+    Shot $form 'iec-arguments.png'
     $toggle.PerformClick()
     [Windows.Forms.Application]::DoEvents()
-    Need ($preview.Visible) 'Arguments did not restore.'
+    Need (!$preview.Visible -and $tab.Height -ge $largeHeight-3) 'Hiding arguments failed to give space back to tabs.'
     foreach($i in 0,1){$tab.SelectedIndex=$i;[Windows.Forms.Application]::DoEvents();Shot $form ("tab-"+$i+".png")}
     $tab.SelectedIndex=2
     $unit.Text='8'
