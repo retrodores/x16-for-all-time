@@ -29,11 +29,15 @@ default. The stable overlay and original firmware remain separate.
 - Actual ESP32 firmware is not a usable or supported emulator backend.
   The isolated Linux research build has completed a full root directory
   LOAD/LIST and byte-verified PRG LOAD through stock R49 at 8 MHz. A
-  separate, explicitly selected private R49 IEC-timing copy also passes
-  those tests at 2 MHz; an unmodified 2 MHz ROM still stalls.
-  Performance remains far from interactive, and actual firmware
-  networking, SRQ/burst, persistence and Windows runtime validation
-  remain incomplete. The firmware backend and 1571 burst controls
+  private, hash-pinned four-operand R49 IEC-timing copy passes at 2 MHz;
+  the research supervisor now selects it automatically, but an
+  unmodified 2 MHz ROM still stalls. The new in-process Linux
+  architecture has reduced wall time substantially (8 MHz full root
+  guest bridge about 23 seconds rather than 139), but is not interactive.
+  A live ML:X16DEMO64 listing and PTERM-X16 loopback receive via original
+  firmware device 16 have passed at 8 MHz, including real SRQ notification.
+  Actual burst serial, continuous reset/persistence, and Windows runtime
+  validation remain incomplete. The firmware and 1571 burst controls
   remain unavailable; no ROM is silently retimed by the launcher.
   [Research notes](https://github.com/oodler577/x16-emulator/blob/research/meatloaf-firmware-runtime/docs/MEATLOAF-FIRMWARE.md).
 
