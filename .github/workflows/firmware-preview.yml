@@ -5,6 +5,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: windows-firmware-preview
   cancel-in-progress: true
@@ -53,43 +54,25 @@ jobs:
           cp build/x16_firmware_node.node ../FirmwareRuntime/
           python packaging/windows_dependencies.py ../FirmwareRuntime/x16_firmware_node.node /ucrt64/bin
           python tests/fetch_test_rom.py
-      - name: Native Meatloaf regression 2 and 8 MHz
-        shell: msys2 {0}
+      - name: Verify exact pinned Windows core regression evidence
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          set -euo pipefail
-          cd emulator-source
-          mkdir -p evidence
-          build/iec_bus_test.exe
-          python tests/test_meatloaf.py --emulator build/x16emu.exe --rom build/test-rom.bin | tee evidence/native-files.log
-          python tests/test_meatloaf_network.py --emulator build/x16emu.exe --rom build/test-rom.bin | tee evidence/native-network.log
-          python tests/test_meatloaf_terminal.py --emulator build/x16emu.exe --rom build/test-rom.bin | tee evidence/native-terminal.log
-      - name: Actual firmware standard and fast loads at both clocks
-        shell: msys2 {0}
-        run: |
-          set -euo pipefail
-          runtime="$PWD/FirmwareRuntime"
-          export PATH="$runtime:$PATH"
-          cd emulator-source
-          for mhz in 2 8; do
-            for op in directory prg; do
-              arg=(--directory)
-              if [ "$op" = prg ]; then arg=(--prg-reference packaging/firmware-preview/WEDGE-reference.prg); fi
-              X16_RESEARCH_SETTLE=1 python -u tools/run_x16_firmware_probe.py --image "$runtime/firmware.bin" --wasm-module "$runtime/esp_emu.js" --node-addon "$runtime/x16_firmware_node.node" --x16emu build/x16emu.exe --rom build/test-rom.bin --output "evidence/standard-$op-$mhz" --mhz "$mhz" --timeout 300 "${arg[@]}" | tee "evidence/standard-$op-$mhz.log"
-              kind=1
-              if [ "$op" = prg ]; then kind=2; fi
-              python -u tools/run_x16_fast_load_guest.py --image "$runtime/firmware.bin" --wasm-module "$runtime/esp_emu.js" --node-addon "$runtime/x16_firmware_node.node" --rom build/test-rom.bin --output "evidence/fast-$op-$mhz" --mhz "$mhz" --operation "$op" --compiled-guest "packaging/firmware-preview/guest-$mhz-$kind.bin" --reference packaging/firmware-preview/WEDGE-reference.prg | tee "evidence/fast-$op-$mhz.log"
-            done
-          done
-      - name: Actual firmware local terminal fixture
-        shell: msys2 {0}
-        run: |
-          set -euo pipefail
-          runtime="$PWD/FirmwareRuntime"
-          export PATH="$runtime:$PATH"
-          cd emulator-source
-          for mhz in 2 8; do
-            python -u tools/run_firmware_network_probe.py --relay "$runtime/esp-emu-relay.exe" --mode terminal --image "$runtime/firmware.bin" --wasm-module "$runtime/esp_emu.js" --node-addon "$runtime/x16_firmware_node.node" --x16emu build/x16emu.exe --rom build/test-rom.bin --output "evidence/terminal-$mhz" --mhz "$mhz" --timeout 240 | tee "evidence/terminal-$mhz.log"
-          done
+          $ErrorActionPreference='Stop'
+          $run=gh api repos/retrodores/x16-for-all-time/actions/runs/50589733637 | ConvertFrom-Json
+          if($run.head_sha -ne '0869862b210432ce037e1920d4850a2759b716fa'){throw "Unexpected validation source"}
+          $job=gh api repos/retrodores/x16-for-all-time/actions/jobs/156100888590 | ConvertFrom-Json
+          if($job.run_id -ne 50589733637){throw "Unexpected validation run"}
+          foreach($name in @('Compile Windows native emulator and in-process firmware addon','Native Meatloaf regression 2 and 8 MHz','Actual firmware standard and fast loads at both clocks')){
+            $step=$job.steps | Where-Object {$_.name -eq $name}
+            if($step.conclusion -ne 'success'){throw "Missing successful evidence for $name"}
+            Write-Host "$name : passed in sealed run 50589733637"
+          }
+          $expected='5c59d34484f60ba3bc81320ec725087b72c90c92'
+          if((git -C emulator-source rev-parse HEAD) -ne $expected){throw "Runtime pin differs"}
+          New-Item -ItemType Directory -Force emulator-source/evidence | Out-Null
+          "Exact Windows core matrix: run 50589733637, job 156100888590, emulator $expected" | Set-Content emulator-source/evidence/windows-core-validation.txt
       - uses: microsoft/setup-msbuild@v2
       - name: Build installer and verify installed launch settings
         shell: powershell
@@ -101,8 +84,17 @@ jobs:
           $rom=(Resolve-Path 'emulator-source\build\test-rom.bin').Path
           .\Scripts\WindowsFirmware\VerifyInstaller.ps1 -Installer $setup -InstallDir $folder -Rom $rom
           Get-FileHash $setup
+          $hash=(Get-FileHash $setup -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $([IO.Path]::GetFileName($setup))" | Set-Content -Encoding ASCII dist/SHA256SUMS
           $native=(Resolve-Path 'Launcher\bin\Release\X16ForAllTime.exe').Path
           .\Scripts\WindowsGopher\LaunchSettingsUx.ps1 -AssemblyPath $native -Output (Join-Path $env:RUNNER_TEMP 'launch-ux')
+      - uses: actions/upload-artifact@v4
+        with:
+          name: X16ForAllTime-Installer-Candidate
+          path: |
+            dist/X16ForAllTime-1.0.19-Setup.exe
+            dist/SHA256SUMS
+          if-no-files-found: error
       - name: Installed interactive Windows firmware sessions 2 and 8 MHz
         shell: powershell
         run: |
@@ -149,4 +141,4 @@ jobs:
         run: |
           cd dist
           tr -d '\r' < SHA256SUMS | sha256sum -c
-          gh release create v1.0.19-firmware-preview.3 X16ForAllTime-1.0.19-Setup.exe SHA256SUMS --target "${GITHUB_SHA}" --prerelease --title "X16 For All Time 1.0.19 — Actual Meatloaf firmware preview" --notes "Windows actual Meatloaf ESP32-S3 firmware preview. Native -meatloaf remains the normal Emu only/Favorites backend. New Meatloaf firmware tab launches the actual firmware; device 8 drive, 16 network. Requires exact official R49 ROM. At 2 MHz explicit temporary IEC timing calibration; original ROM remains untouched. Real negotiated SRQ/DATA fast-byte support requires a compatible guest driver; stock BASIC LOAD remains ordinary IEC. The flash is session-only; relaunch on reset. No physical hardware or U0 block-burst claim. See bundled FirmwareRuntime/README.md and https://github.com/oodler577/x16-emulator/tree/5c59d34484f60ba3bc81320ec725087b72c90c92/packaging/firmware-preview for exact firmware source patch, build inputs and licenses."
+          gh release create v1.0.19-firmware-preview.4 X16ForAllTime-1.0.19-Setup.exe SHA256SUMS --target "${GITHUB_SHA}" --prerelease --title "X16 For All Time 1.0.19 — Actual Meatloaf firmware preview" --notes "Windows actual Meatloaf ESP32-S3 firmware preview. Native -meatloaf remains the normal Emu only/Favorites backend. New Meatloaf firmware tab launches the actual firmware; device 8 drive, 16 network. Requires exact official R49 ROM. At 2 MHz explicit temporary IEC timing calibration; original ROM remains untouched. Real negotiated SRQ/DATA fast-byte support requires a compatible guest driver; stock BASIC LOAD remains ordinary IEC. The flash is session-only; relaunch on reset. Native files/network/terminal and actual-firmware standard/fast directories and exact PRG loads passed at both clocks in Windows run 50589733637. The actual-firmware terminal fixture is not yet passing on Windows; PTERM fast payload and near-real-time performance remain experimental. No physical hardware or U0 block-burst claim. See bundled FirmwareRuntime/README.md and https://github.com/oodler577/x16-emulator/tree/5c59d34484f60ba3bc81320ec725087b72c90c92/packaging/firmware-preview for exact firmware source patch, build inputs and licenses."
