@@ -1,0 +1,21 @@
+name: Native Meatloaf published Windows overlay live HTTP and ML diagnostic
+on:
+  push:
+    branches: [native-meatloaf-live-windows-diagnostics]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  live:
+    runs-on: windows-2022
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Exact published portable overlay live LOADs
+        shell: powershell
+        run: python -u Scripts/WindowsFirmware/VerifyNativeLive.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-meatloaf-live
+          path: native-live-evidence/**
