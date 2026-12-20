@@ -1,7 +1,5 @@
 name: Actual Meatloaf firmware Windows preview
 on:
-  push:
-    branches: [firmware-runtime-preview]
   workflow_dispatch:
 permissions:
   contents: read
