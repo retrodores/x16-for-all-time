@@ -1,0 +1,149 @@
+name: Actual Meatloaf firmware Windows preview
+on:
+  push:
+    branches: [firmware-runtime-preview]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: oodler577/x16-emulator
+          ref: f8e4d5995b69cf34861648ced5553e2c12239765
+          path: emulator-source
+          persist-credentials: false
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-SDL2
+            mingw-w64-ucrt-x86_64-zlib
+            mingw-w64-ucrt-x86_64-python
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-curl
+            mingw-w64-ucrt-x86_64-libssh2
+      - name: Fetch and verify portable host assets
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          python emulator-source/packaging/firmware-preview/fetch_assets.py FirmwareRuntime node-sdk
+          FirmwareRuntime/node.exe --version
+      - name: Compile Windows native emulator and in-process firmware addon
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          sdk=$(cygpath -m "$PWD/node-sdk")
+          cd emulator-source
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DENABLE_FLUIDSYNTH=OFF -DENABLE_TRACE=OFF -DENABLE_LTO=OFF -DBUILD_SERIALCARD_TESTS=ON -DFIRMWARE_IEC_RESEARCH=ON -DFIRMWARE_IEC_NODE_RESEARCH=ON "-DNODE_API_INCLUDE_DIR=$sdk/include" "-DNODE_IMPORT_LIBRARY=$sdk/node.lib"
+          cmake --build build --target x16emu x16_firmware_node iec_bus_test --parallel 4
+          cp build/x16_firmware_node.node ../FirmwareRuntime/
+          python packaging/windows_dependencies.py ../FirmwareRuntime/x16_firmware_node.node /ucrt64/bin
+          python tests/fetch_test_rom.py
+      - name: Native Meatloaf regression 2 and 8 MHz
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          cd emulator-source
+          mkdir -p evidence
+          build/iec_bus_test.exe
+          python tests/test_meatloaf.py --emulator build/x16emu.exe --rom build/test-rom.bin | tee evidence/native-files.log
+          python tests/test_meatloaf_network.py --emulator build/x16emu.exe --rom build/test-rom.bin | tee evidence/native-network.log
+          python tests/test_meatloaf_terminal.py --emulator build/x16emu.exe --rom build/test-rom.bin | tee evidence/native-terminal.log
+      - name: Actual firmware standard and fast loads at both clocks
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          runtime="$PWD/FirmwareRuntime"
+          export PATH="$runtime:$PATH"
+          cd emulator-source
+          for mhz in 2 8; do
+            for op in directory prg; do
+              arg=(--directory)
+              if [ "$op" = prg ]; then arg=(--prg-reference packaging/firmware-preview/WEDGE-reference.prg); fi
+              X16_RESEARCH_SETTLE=1 python -u tools/run_x16_firmware_probe.py --image "$runtime/firmware.bin" --wasm-module "$runtime/esp_emu.js" --node-addon "$runtime/x16_firmware_node.node" --x16emu build/x16emu.exe --rom build/test-rom.bin --output "evidence/standard-$op-$mhz" --mhz "$mhz" --timeout 300 "${arg[@]}" | tee "evidence/standard-$op-$mhz.log"
+              kind=1
+              if [ "$op" = prg ]; then kind=2; fi
+              python -u tools/run_x16_fast_load_guest.py --image "$runtime/firmware.bin" --wasm-module "$runtime/esp_emu.js" --node-addon "$runtime/x16_firmware_node.node" --rom build/test-rom.bin --output "evidence/fast-$op-$mhz" --mhz "$mhz" --operation "$op" --compiled-guest "packaging/firmware-preview/guest-$mhz-$kind.bin" --reference packaging/firmware-preview/WEDGE-reference.prg | tee "evidence/fast-$op-$mhz.log"
+            done
+          done
+      - name: Actual firmware local terminal fixture
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          runtime="$PWD/FirmwareRuntime"
+          export PATH="$runtime:$PATH"
+          cd emulator-source
+          for mhz in 2 8; do
+            python -u tools/run_firmware_network_probe.py --relay "$runtime/esp-emu-relay.exe" --mode terminal --image "$runtime/firmware.bin" --wasm-module "$runtime/esp_emu.js" --node-addon "$runtime/x16_firmware_node.node" --x16emu build/x16emu.exe --rom build/test-rom.bin --output "evidence/terminal-$mhz" --mhz "$mhz" --timeout 240 | tee "evidence/terminal-$mhz.log"
+          done
+      - uses: microsoft/setup-msbuild@v2
+      - name: Build installer and verify installed launch settings
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          .\Build.ps1
+          $setup=Join-Path $PWD 'dist\X16ForAllTime-1.0.19-Setup.exe'
+          $folder=Join-Path $env:RUNNER_TEMP 'firmware-preview-install'
+          $rom=(Resolve-Path 'emulator-source\build\test-rom.bin').Path
+          .\Scripts\WindowsFirmware\VerifyInstaller.ps1 -Installer $setup -InstallDir $folder -Rom $rom
+          Get-FileHash $setup
+          $native=(Resolve-Path 'Launcher\bin\Release\X16ForAllTime.exe').Path
+          .\Scripts\WindowsGopher\LaunchSettingsUx.ps1 -AssemblyPath $native -Output (Join-Path $env:RUNNER_TEMP 'launch-ux')
+      - name: Installed interactive Windows firmware sessions 2 and 8 MHz
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          $runtime=Join-Path $env:RUNNER_TEMP 'firmware-preview-install\FirmwareRuntime'
+          foreach($mhz in @('2','8')){
+            python Scripts/WindowsFirmware/VerifyWindow.py $runtime emulator-source/build/test-rom.bin "emulator-source/evidence/installed-window-$mhz.log" --mhz $mhz
+            if($LASTEXITCODE -ne 0){throw "Installed firmware interactive test failed at $mhz MHz"}
+          }
+          $setup=Get-Item 'dist\X16ForAllTime-1.0.19-Setup.exe'
+          $hash=(Get-FileHash $setup.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $($setup.Name)" | Set-Content -Encoding ASCII 'dist\SHA256SUMS'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: firmware-preview-evidence
+          path: |
+            emulator-source/evidence/**
+            ${{ runner.temp }}/launch-ux/*.png
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: X16ForAllTime-Firmware-Verified-Setup
+          path: |
+            dist/X16ForAllTime-1.0.19-Setup.exe
+            dist/SHA256SUMS
+          if-no-files-found: error
+  publish-preview:
+    needs: windows
+    if: github.ref_name == 'firmware-runtime-preview'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: X16ForAllTime-Firmware-Verified-Setup
+          path: dist
+      - name: Publish separately labeled prerelease, never latest stable
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cd dist
+          sha256sum -c SHA256SUMS
+          gh release create v1.0.19-firmware-preview.1 X16ForAllTime-1.0.19-Setup.exe SHA256SUMS --target "${GITHUB_SHA}" --prerelease --title "X16 For All Time 1.0.19 — Actual Meatloaf firmware preview" --notes "Windows actual Meatloaf ESP32-S3 firmware preview. Native -meatloaf remains the normal Emu only/Favorites backend. New Meatloaf firmware tab launches the actual firmware; device 8 drive, 16 network. Requires exact official R49 ROM. At 2 MHz explicit temporary IEC timing calibration; original ROM remains untouched. Real negotiated SRQ/DATA fast-byte support requires a compatible guest driver; stock BASIC LOAD remains ordinary IEC. The flash is session-only; relaunch on reset. No physical hardware or U0 block-burst claim. See bundled FirmwareRuntime/README.md and https://github.com/oodler577/x16-emulator/tree/f8e4d5995b69cf34861648ced5553e2c12239765/packaging/firmware-preview for exact firmware source patch, build inputs and licenses."

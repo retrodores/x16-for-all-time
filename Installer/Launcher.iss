@@ -1,5 +1,5 @@
 #define AppName "X16 For All Time"
-#define AppVersion "1.0.18"
+#define AppVersion "1.0.19"
 #define BinDir "..\Launcher\bin\Release"
 
 [Setup]
@@ -31,6 +31,7 @@ Source: "{#BinDir}\X16ForAllTime.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#BinDir}\X16ForAllTime.exe.config"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#BinDir}\X16.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#BinDir}\DiagnosticKits\*"; DestDir: "{app}\DiagnosticKits"; Flags: ignoreversion recursesubdirs
+Source: "..\FirmwareRuntime\*"; DestDir: "{app}\FirmwareRuntime"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\X16ForAllTime.exe"

@@ -83,7 +83,8 @@ namespace CommanderX16
             var kitPage = new TabPage("SD Card Kit") { Padding = new Padding(12) };
             var historyPage = new TabPage("History") { Padding = new Padding(12) };
             var serversPage = new TabPage("Servers") { Padding = new Padding(12) };
-            pages.TabPages.AddRange(new[] { start, catalogPage, kitPage, emulatorPage, historyPage, serversPage });
+            var firmwarePage = new TabPage("Meatloaf firmware") { Padding = new Padding(12) };
+            pages.TabPages.AddRange(new[] { start, catalogPage, kitPage, emulatorPage, firmwarePage, historyPage, serversPage });
             pages.Selecting += (sender, args) => args.Cancel = args.TabPage?.Enabled == false;
             pages.DrawItem += (sender, args) =>
             {
@@ -103,6 +104,7 @@ namespace CommanderX16
             BuildKitPage(kitPage, pages, start);
             BuildHistoryPage(historyPage);
             BuildServersPage(serversPage);
+            BuildFirmwarePage(firmwarePage);
 
             var emulatorBody = Table();
             emulatorPage.Controls.Add(emulatorBody);

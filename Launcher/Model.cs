@@ -44,6 +44,12 @@ namespace CommanderX16
         [DataMember(EmitDefaultValue = false)] public Profile RunEmuOptions;
         [DataMember(EmitDefaultValue = false)] public string RunEmuFolder;
         [DataMember(EmitDefaultValue = false)] public string RunEmuStartup;
+        [DataMember(EmitDefaultValue = false)] public string FirmwareRom;
+        [DataMember(EmitDefaultValue = false)] public string FirmwareMhz;
+        [DataMember(EmitDefaultValue = false)] public string FirmwareInitial;
+        [DataMember(EmitDefaultValue = false)] public bool? FirmwareNetwork;
+        [DataMember(EmitDefaultValue = false)] public bool? FirmwareBurst;
+        [DataMember(EmitDefaultValue = false)] public bool FirmwareList;
 
         [DataMember(EmitDefaultValue = false)] public List<RunHistoryEntry> History;
 
