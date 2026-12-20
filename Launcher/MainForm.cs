@@ -29,6 +29,7 @@ namespace CommanderX16
         private readonly Button newProfile = Button("New profile…"), editProfile = Button("Edit profile…"),
             duplicateProfile = Button("Duplicate…"), deleteProfile = Button("Delete…"), defaultProfile = Button("Set as default");
         private readonly Label profileDefault = new Label { AutoSize = true };
+        private readonly Label emulatorOverlay = new Label { AutoSize = true, AccessibleName = "Detected overlay version" };
         private readonly TextBox emulatorPath = new TextBox { ReadOnly = true, Dock = DockStyle.Fill };
         private bool binding;
         private bool launching;
@@ -99,6 +100,8 @@ namespace CommanderX16
                 args.DrawFocusRectangle();
             };
             AddRow(layout, pages, SizeType.Percent, 100);
+            AddRow(layout, globalActivity);
+            HookActivity();
             BuildStartPage(start, pages, catalogPage);
             BuildCatalogPage(catalogPage, pages, start);
             BuildKitPage(kitPage, pages, start);
@@ -111,13 +114,16 @@ namespace CommanderX16
             AddRow(emulatorBody, emulatorRequired);
             WrapText(emulatorRequired, emulatorBody);
             var selections = Table();
-            var buildActions = Flow(Button("Install or update…", ShowInstall), Button("Register existing…", () => EditEmulator(null)));
+            var buildActions = Flow(Button("Install or update…", async () => await WithScreenLoading("Opening emulator installer…", ShowInstall)), Button("Register existing…", () => EditEmulator(null)));
             buildActions.Dock = DockStyle.None;
             buildActions.Anchor = AnchorStyles.Right;
             buildActions.AutoSizeMode = AutoSizeMode.GrowAndShrink;
             AddRow(selections, buildActions);
             AddRow(selections, Pair("Emulator", emulators, editBuild, removeBuild));
             AddRow(selections, Pair("Executable", emulatorPath, openBuildFolder));
+            AddRow(selections, emulatorOverlay);
+            WrapText(emulatorOverlay, selections);
+            AddRow(selections, Flow(Button("Copy diagnostics", CopyOverlayDiagnostics), Button("Verify overlay", async () => await VerifySelectedOverlay())));
             AddRow(emulatorBody, selections);
 
             var profileSection = Table();
@@ -134,9 +140,9 @@ namespace CommanderX16
             removeBuild.Click += (sender, args) => Attempt(RemoveEmulator);
             emulators.SelectedIndexChanged += (sender, args) => { if (!binding) BindProfiles(null); };
             profiles.SelectedIndexChanged += (sender, args) => { if (!binding) UpdateProfileActions(); };
-            newProfile.Click += (sender, args) => Attempt(() => SaveProfile(null, false));
-            editProfile.Click += (sender, args) => Attempt(() => SaveProfile(SelectedProfile, false));
-            duplicateProfile.Click += (sender, args) => Attempt(() => SaveProfile(SelectedProfile, true));
+            newProfile.Click += async (sender, args) => await WithScreenLoading("Opening new profile…", () => SaveProfile(null, false));
+            editProfile.Click += async (sender, args) => await WithScreenLoading("Loading profile…", () => SaveProfile(SelectedProfile, false));
+            duplicateProfile.Click += async (sender, args) => await WithScreenLoading("Loading profile…", () => SaveProfile(SelectedProfile, true));
             deleteProfile.Click += (sender, args) => Attempt(RemoveProfile);
             defaultProfile.Click += (sender, args) => Attempt(SetDefaultProfile);
             FormClosing += (sender, args) => { if (launching || catalogBusy || loadingKit) args.Cancel = true; };
@@ -193,6 +199,7 @@ namespace CommanderX16
         {
             var emulator = SelectedEmulator;
             emulatorPath.Text = emulator?.Exe ?? "";
+            emulatorOverlay.Text = SerialNetworkOverlay.Describe(emulator);
             editBuild.Enabled = removeBuild.Enabled = openBuildFolder.Enabled = newProfile.Enabled = emulator != null;
             profiles.Enabled = editProfile.Enabled = duplicateProfile.Enabled = deleteProfile.Enabled = SelectedProfile != null;
             var currentDefault = store.Data.DefaultProfile(emulator);
@@ -213,6 +220,7 @@ namespace CommanderX16
             using (var dialog = new LaunchSettingsForm(store.Data, title, emulator, source,
                 profileName: initialName, profileId: id))
             {
+                EndScreenLoading();
                 if (LauncherDialogs.Show(dialog, this) != DialogResult.OK) return;
                 var saved = dialog.Options;
                 saved.Id = id;
@@ -393,8 +401,9 @@ namespace CommanderX16
 
         private void ShowInstall()
         {
-            using (var dialog = new InstallForm(store))
+            using (var dialog = new InstallForm(store, SelectedEmulator))
             {
+                EndScreenLoading();
                 if (LauncherDialogs.Show(dialog, this) != DialogResult.OK) return;
                 BindEmulators(dialog.EmulatorId, null);
                 RefreshPrograms();
@@ -445,6 +454,7 @@ namespace CommanderX16
                     "Launcher issue", null)));
                 AddRow(body, AboutLink("Retrodores on GitHub", "https://github.com/retrodores"));
                 AddRow(body, AboutLink("Commander X16 emulator", "https://github.com/X16Community/x16-emulator"));
+                AddRow(body, Button("Copy emulator diagnostics", CopyOverlayDiagnostics));
                 var close = Button("Close");
                 close.DialogResult = DialogResult.OK;
                 AddScrollableContent(dialog, body, Flow(close));

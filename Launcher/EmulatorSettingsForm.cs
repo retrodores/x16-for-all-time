@@ -3,6 +3,7 @@ using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Windows.Forms;
+using System.Threading.Tasks;
 using static CommanderX16.MainForm;
 
 namespace CommanderX16
@@ -33,6 +34,24 @@ namespace CommanderX16
             AddRow(body, Pair("Build name", name));
             AddRow(body, Pair("Executable", path, Button("Folder…", ChooseFolder), Button("Browse EXE…", () => ChooseExe(null))));
             AddRow(body, Pair("Options", standard));
+            var overlay = new Label { AutoSize = true, Text = SerialNetworkOverlay.Describe(emulator), AccessibleName = "Detected overlay version" };
+            var verify = Button("Verify overlay");
+            AddRow(body, Flow(overlay, verify));
+            path.TextChanged += (sender,args) => overlay.Text = "Path changed — verify overlay";
+            verify.Click += async (sender,args) =>
+            {
+                verify.Enabled = false;
+                overlay.Text = "Verifying overlay…";
+                string selected = path.Text.Trim();
+                try
+                {
+                    string version = await Task.Run(() => SerialNetworkOverlay.Detect(selected));
+                    if (!IsDisposed && selected == path.Text.Trim())
+                        overlay.Text = SerialNetworkOverlay.Describe(new Emulator { Exe=selected, SerialOverlayVersion=version });
+                }
+                catch (Exception error) { if (!IsDisposed) overlay.Text = error.Message; }
+                finally { if (!IsDisposed) verify.Enabled = true; }
+            };
             var confirm = Button(emulator == null ? "Register" : "Save", Confirm);
             var cancel = Button("Cancel");
             cancel.DialogResult = DialogResult.Cancel;

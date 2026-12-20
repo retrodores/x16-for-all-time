@@ -67,6 +67,16 @@ try {
     $romBottom=$rom.PointToScreen([Drawing.Point]::new(0,$rom.Height)).Y
     Need ($romBottom -le $visibleBottom) "Drive ROM is clipped at 988 x 700: $romBottom > $visibleBottom"
     Shot $form 'iec.png'
+    $largeHeight=$tab.Height
+    $toggle=F $form togglePreview
+    $toggle.PerformClick()
+    [Windows.Forms.Application]::DoEvents()
+    Need (!$preview.Visible -and $tab.Height -gt $largeHeight+20) 'Hiding arguments failed to give space back to tabs.'
+    $toggle.PerformClick()
+    [Windows.Forms.Application]::DoEvents()
+    Need ($preview.Visible) 'Arguments did not restore.'
+    foreach($i in 0,1){$tab.SelectedIndex=$i;[Windows.Forms.Application]::DoEvents();Shot $form ("tab-"+$i+".png")}
+    $tab.SelectedIndex=2
     $unit.Text='8'
     Need (!$confirm.Enabled) 'Device 8 conflict not rejected.'
     Shot $form 'iec-conflict.png'
@@ -93,6 +103,8 @@ try {
     $tab.SelectedIndex=2
     $form.Size=[Drawing.Size]::new(760,540)
     [Windows.Forms.Application]::DoEvents()
+    Need ($tab.Height -gt 200 -and $tab.Height -lt $largeHeight) "Tab allocation did not resize: $($tab.Height), $largeHeight"
+    Shot $form 'iec-compact.png'
     Need ($confirm.Visible -and $confirm.Bottom -le $confirm.Parent.ClientSize.Height) 'Run footer is not accessible at reduced size.'
     $form.Size=[Drawing.Size]::new(988,700)
     [Windows.Forms.Application]::DoEvents()
@@ -103,7 +115,7 @@ try {
 Write-Host 'Interactive launch settings validation passed.'
 
 # Verify the new controls on a fixture identifying the new capability level.
-Put $emu SerialOverlayVersion '0.6.0-preview.2'
+Put $emu SerialOverlayVersion '0.6.0-preview.3'
 $form=Open-Dialog $emu $null
 try {
     $form.Show()
@@ -162,3 +174,16 @@ try {
     Shot $form 'advanced-firmware.png'
 } finally { $form.Dispose() }
 Write-Host 'Meatloaf network, terminal, visibility and conflict UX checks passed.'
+
+$activityType=$a.GetType('CommanderX16.ActivityBar',$true)
+$activity=[Activator]::CreateInstance($activityType,$true)
+try {
+    $set=$activityType.GetMethod('Set',$flags)
+    $busy=$activityType.GetProperty('IsBusy',$flags)
+    $label=$activityType.GetProperty('ActivityText',$flags)
+    Need (!$busy.GetValue($activity)) 'Activity should start idle.'
+    $set.Invoke($activity,@('Loading profile…'))
+    Need ($busy.GetValue($activity) -and $label.GetValue($activity) -eq 'Loading profile…') 'Activity text did not update.'
+    $set.Invoke($activity,@($null))
+    Need (!$busy.GetValue($activity) -and $label.GetValue($activity) -eq 'Ready') 'Activity did not return to Ready.'
+} finally {$activity.Dispose()}

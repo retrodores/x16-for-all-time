@@ -8,7 +8,10 @@ namespace CommanderX16
     {
         public const string Version = MeatloafNetworkVersion;
         private const string IecVersion = "0.5.0";
-        public const string MeatloafNetworkVersion = "0.6.0-preview.2";
+        public const string MeatloafNetworkVersion = "0.6.0-preview.3";
+        private const string MeatloafPreview2 = "0.6.0-preview.2";
+        private const long BundledExeLength = 0; // populated by PrepareNativeOverlay.ps1
+        private const string BundledExeHash = "__NATIVE_EXE_HASH__";
         private const string MeatloafPreview1 = "0.6.0-preview.1";
         private const string MultiSocketVersion = "0.4.0";
         private const string CalypsoVersion = "0.3.0";
@@ -21,12 +24,22 @@ namespace CommanderX16
 
         public static bool SupportsIec(string version) => version == IecVersion || SupportsMeatloafNetwork(version);
 
-        public static bool SupportsMeatloafNetwork(string version) => version == MeatloafNetworkVersion || version == MeatloafPreview1;
+        public static bool SupportsMeatloafNetwork(string version) => version == MeatloafNetworkVersion || version == MeatloafPreview2 || version == MeatloafPreview1;
 
         public static bool SupportsCalypso(string version) => SupportsIec(version) || version == MultiSocketVersion || version == CalypsoVersion || version == CalypsoPatchVersion;
 
         public static bool Supports(Release release) => Environment.Is64BitOperatingSystem &&
             MainForm.Same(release?.Tag, "r49") && MainForm.Same(release?.Asset, "x16emu_win64-r49.zip");
+
+        public static string Describe(Emulator emulator)
+        {
+            if (emulator == null) return "No emulator selected";
+            if (!File.Exists(emulator.Exe)) return "Overlay: emulator executable missing";
+            if (IsKnownVersion(emulator.SerialOverlayVersion))
+                return "Serial/Network overlay " + emulator.SerialOverlayVersion + " (verified)" +
+                    (emulator.SerialOverlayVersion == Version ? "" : " — update available: " + Version);
+            return "Overlay: no verified Serial/Network overlay (stock or custom build)";
+        }
 
         public static string Detect(string executable)
         {
@@ -34,13 +47,15 @@ namespace CommanderX16
             try
             {
                 var exe = new FileInfo(executable);
+                if (exe.Length == BundledExeLength && Matches(executable, BundledExeHash))
+                    return MatchesR49Rom(exe) ? MeatloafNetworkVersion : null;
                 string version;
                 string executableHash;
                 switch (exe.Length)
                 {
                     case 3563389:
                         // Preview builds have identical sizes but different executable hashes.
-                        version = MeatloafNetworkVersion;
+                        version = MeatloafPreview2;
                         executableHash = "0ee01a894382195c867e5d1b1c6e6943405d06aa43987f81e02002a31ec55087";
                         if (!Matches(executable, executableHash))
                         {
@@ -81,6 +96,12 @@ namespace CommanderX16
             }
             catch (IOException) { return null; }
             catch (UnauthorizedAccessException) { return null; }
+        }
+
+        private static bool MatchesR49Rom(FileInfo exe)
+        {
+            var rom = Path.Combine(exe.DirectoryName, "rom.bin");
+            return File.Exists(rom) && Matches(rom, R49RomHash);
         }
 
         private static bool Matches(string path, string expected)

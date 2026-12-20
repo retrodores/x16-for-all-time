@@ -623,6 +623,7 @@ namespace CommanderX16
 
         private void RefreshPreview()
         {
+            RefreshGlobalActivity();
             var program = SelectedProgram;
             Profile options = null;
             var emulator = program == null ? null : store.Data.ResolveLaunch(program, out options);
@@ -742,7 +743,9 @@ namespace CommanderX16
             try
             {
                 launching = true;
+                launchStatus.Text = "Opening emulator settings…";
                 RefreshPreview();
+                await Task.Delay(40);
                 string defaultFolder = Path.Combine(RunFoldersRoot, "Emulator sessions");
                 var emulator = store.Data.FindEmulator(store.Data.RunEmuEmulatorId);
                 var options = store.Data.RunEmuOptions;

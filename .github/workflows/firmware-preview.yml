@@ -23,6 +23,12 @@ jobs:
           ref: 5c59d34484f60ba3bc81320ec725087b72c90c92
           path: emulator-source
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: oodler577/x16-emulator
+          ref: 26dcefbb81bafe600631a3296dc80dba133bd9c4
+          path: native-source
+          persist-credentials: false
       - uses: msys2/setup-msys2@v2
         with:
           msystem: UCRT64
@@ -73,13 +79,41 @@ jobs:
           if((git -C emulator-source rev-parse HEAD) -ne $expected){throw "Runtime pin differs"}
           New-Item -ItemType Directory -Force emulator-source/evidence | Out-Null
           "Exact Windows core matrix: run 50589733637, job 156100888590, emulator $expected" | Set-Content emulator-source/evidence/windows-core-validation.txt
+      - name: Build independent native Meatloaf 0.6.0-preview.3 overlay
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          cd native-source
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DENABLE_FLUIDSYNTH=OFF -DENABLE_TRACE=OFF -DENABLE_LTO=OFF -DBUILD_SERIALCARD_TESTS=ON
+          cmake --build build --target x16emu iec_bus_test --parallel 4
+          python tests/fetch_test_rom.py
+          build/iec_bus_test.exe
+          python tests/test_meatloaf.py --emulator build/x16emu.exe --rom build/test-rom.bin
+          python tests/test_meatloaf_network.py --emulator build/x16emu.exe --rom build/test-rom.bin
+          python tests/test_meatloaf_terminal.py --emulator build/x16emu.exe --rom build/test-rom.bin
+          mkdir -p ../native-package ../NativeOverlay
+          cp build/x16emu.exe LICENSE SERIAL-NETWORK.md IEC.md docs/MEATLOAF-FIRMWARE.md packaging/README-FIRST.txt packaging/start-serial-network.bat packaging/start-gopher.bat ../native-package/
+          cp src/extern/chips/LICENSE ../native-package/LICENSE-chips.txt
+          cp -r demos/meatloaf ../native-package/
+          cp demos/x16net/{x16net.bin,x16net-gopher.prg,GOPHER.md,LICENSE-x16net.txt,PROVENANCE.json,SHA256SUMS} ../native-package/
+          python packaging/windows_dependencies.py ../native-package/x16emu.exe /ucrt64/bin
+          printf 'Native overlay 0.6.0-preview.3; source 26dcefbb81bafe600631a3296dc80dba133bd9c4\n' > ../native-package/BUILD-PROVENANCE.txt
+          cd ..
+          python -c "import shutil; shutil.make_archive('NativeOverlay/x16emu-serial-network-windows-x86_64','zip','native-package')"
+      - name: Native portable package before installer
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          Expand-Archive NativeOverlay/x16emu-serial-network-windows-x86_64.zip native-extracted
+          python -u native-source/tests/test_portable_meatloaf_live.py --candidate native-extracted/x16emu.exe
+          if($LASTEXITCODE -ne 0){throw 'Native live tests failed'}
       - uses: microsoft/setup-msbuild@v2
       - name: Build and hash installer
         shell: powershell
         run: |
           $ErrorActionPreference='Stop'
           .\Build.ps1
-          $setup=Join-Path $PWD 'dist\X16ForAllTime-1.0.19-Setup.exe'
+          $setup=Join-Path $PWD 'dist\X16ForAllTime-1.0.20-Setup.exe'
           Get-FileHash $setup
           $hash=(Get-FileHash $setup -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  $([IO.Path]::GetFileName($setup))" | Set-Content -Encoding ASCII dist/SHA256SUMS
@@ -87,19 +121,25 @@ jobs:
         with:
           name: X16ForAllTime-Installer-Candidate
           path: |
-            dist/X16ForAllTime-1.0.19-Setup.exe
+            dist/X16ForAllTime-1.0.20-Setup.exe
             dist/SHA256SUMS
           if-no-files-found: error
       - name: Verify installed launch settings
         shell: powershell
         run: |
           $ErrorActionPreference='Stop'
-          $setup=Join-Path $PWD 'dist\X16ForAllTime-1.0.19-Setup.exe'
+          $setup=Join-Path $PWD 'dist\X16ForAllTime-1.0.20-Setup.exe'
           $folder=Join-Path $env:RUNNER_TEMP 'firmware-preview-install'
           $rom=(Resolve-Path 'emulator-source\build\test-rom.bin').Path
           .\Scripts\WindowsFirmware\VerifyInstaller.ps1 -Installer $setup -InstallDir $folder -Rom $rom
           $native=(Resolve-Path 'Launcher\bin\Release\X16ForAllTime.exe').Path
           .\Scripts\WindowsGopher\LaunchSettingsUx.ps1 -AssemblyPath $native -Output (Join-Path $env:RUNNER_TEMP 'launch-ux')
+      - name: Installed native overlay update and live tests at 2 and 8 MHz
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          $folder=Join-Path $env:RUNNER_TEMP 'firmware-preview-install'
+          .\Scripts\WindowsFirmware\VerifyNativeInstaller.ps1 -InstallDir $folder -NativeTest native-source/tests/test_portable_meatloaf_live.py
       - name: Installed interactive Windows firmware sessions 2 and 8 MHz
         shell: powershell
         run: |
@@ -109,7 +149,7 @@ jobs:
             python Scripts/WindowsFirmware/VerifyWindow.py $runtime emulator-source/build/test-rom.bin "emulator-source/evidence/installed-window-$mhz.log" --mhz $mhz
             if($LASTEXITCODE -ne 0){throw "Installed firmware interactive test failed at $mhz MHz"}
           }
-          $setup=Get-Item 'dist\X16ForAllTime-1.0.19-Setup.exe'
+          $setup=Get-Item 'dist\X16ForAllTime-1.0.20-Setup.exe'
           $hash=(Get-FileHash $setup.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  $($setup.Name)" | Set-Content -Encoding ASCII 'dist\SHA256SUMS'
       - uses: actions/upload-artifact@v4
@@ -118,6 +158,7 @@ jobs:
           name: firmware-preview-evidence
           path: |
             emulator-source/evidence/**
+            native-live-evidence/**
             ${{ runner.temp }}/launch-ux/*.png
           if-no-files-found: warn
       - uses: actions/upload-artifact@v4
@@ -125,8 +166,9 @@ jobs:
         with:
           name: X16ForAllTime-Firmware-Verified-Setup
           path: |
-            dist/X16ForAllTime-1.0.19-Setup.exe
+            dist/X16ForAllTime-1.0.20-Setup.exe
             dist/SHA256SUMS
+            NativeOverlay/x16emu-serial-network-windows-x86_64.zip
           if-no-files-found: error
   publish-preview:
     needs: windows
@@ -144,6 +186,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          cd dist
+          cd dist/dist
+          cp ../NativeOverlay/x16emu-serial-network-windows-x86_64.zip .
+          sha256sum x16emu-serial-network-windows-x86_64.zip >> SHA256SUMS
           tr -d '\r' < SHA256SUMS | sha256sum -c
-          gh release create v1.0.19-firmware-preview.5 X16ForAllTime-1.0.19-Setup.exe SHA256SUMS --target "${GITHUB_SHA}" --prerelease --title "X16 For All Time 1.0.19 — Actual Meatloaf firmware preview" --notes "Windows actual Meatloaf ESP32-S3 firmware preview. Native -meatloaf remains the normal Emu only/Favorites backend. New Meatloaf firmware tab launches the actual firmware; device 8 drive, 16 network. Requires exact official R49 ROM. At 2 MHz explicit temporary IEC timing calibration; original ROM remains untouched. Real negotiated SRQ/DATA fast-byte support requires a compatible guest driver; stock BASIC LOAD remains ordinary IEC. The flash is session-only; relaunch on reset. Native files/network/terminal and actual-firmware standard/fast directories and exact PRG loads passed at both clocks in Windows run 50589733637. The actual-firmware terminal fixture is not yet passing on Windows; PTERM fast payload and near-real-time performance remain experimental. No physical hardware or U0 block-burst claim. See bundled FirmwareRuntime/README.md and https://github.com/oodler577/x16-emulator/tree/5c59d34484f60ba3bc81320ec725087b72c90c92/packaging/firmware-preview for exact firmware source patch, build inputs and licenses."
+          gh release create v1.0.20-firmware-preview.1 X16ForAllTime-1.0.20-Setup.exe x16emu-serial-network-windows-x86_64.zip SHA256SUMS --target "${GITHUB_SHA}" --prerelease --title "X16 For All Time 1.0.20 — Actual Meatloaf firmware preview" --notes "Windows actual Meatloaf ESP32-S3 firmware preview. Native -meatloaf remains the normal Emu only/Favorites backend. New Meatloaf firmware tab launches the actual firmware; device 8 drive, 16 network. Requires exact official R49 ROM. At 2 MHz explicit temporary IEC timing calibration; original ROM remains untouched. Real negotiated SRQ/DATA fast-byte support requires a compatible guest driver; stock BASIC LOAD remains ordinary IEC. The flash is session-only; relaunch on reset. Native files/network/terminal and actual-firmware standard/fast directories and exact PRG loads passed at both clocks in Windows run 50589733637. The earlier installed Windows actual-firmware PTERM receive/SRQ and live fast ML directory tests passed at both clocks in run 50591004217. This release bundles native overlay 0.6.0-preview.3 with explicit portable CA trust and verifies HTTP, HTTPS, official ML resolution and repeated loads in the installed native backend at both clocks. The launcher shows the verified version, supports collapsible arguments, global activity feedback and backup-preserving overlay updates. Near-real-time firmware performance remains experimental. No physical hardware or U0 block-burst claim. See bundled FirmwareRuntime/README.md and https://github.com/oodler577/x16-emulator/tree/5c59d34484f60ba3bc81320ec725087b72c90c92/packaging/firmware-preview for exact firmware source patch, build inputs and licenses."

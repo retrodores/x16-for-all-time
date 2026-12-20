@@ -164,6 +164,7 @@ namespace CommanderX16
         private void SetKitBusy(bool busy, string message)
         {
             loadingKit = busy;
+            RefreshGlobalActivity();
             SetDownloadBusy(cancelKit, ref kitCancellation, busy);
             kitActivity.Visible = busy;
             refreshKit.Enabled = kitSearch.Enabled = kitTree.Enabled = !busy;

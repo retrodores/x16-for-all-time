@@ -113,11 +113,12 @@ namespace CommanderX16
                     proc=child;
                     transcript.Clear(); active=true; refresh();
                     status.Text="Booting ESP32 firmware…";
+                    SetFirmwareBooting(true);
                     Action<string> append=line=>{
                         if(string.IsNullOrWhiteSpace(line)||IsDisposed||!IsHandleCreated)return;
                         try { BeginInvoke(new Action(()=>{
                             if(IsDisposed)return;
-                            if(line.Contains("FIRMWARE-SESSION-READY")) status.Text="Firmware running — X16 window open";
+                            if(line.Contains("FIRMWARE-SESSION-READY")) { status.Text="Firmware running — X16 window open"; SetFirmwareBooting(false); }
                             // Avoid filling the UI with UART debug output.
                             if(transcript.TextLength>16000) transcript.Text=transcript.Text.Substring(transcript.TextLength-8000);
                             transcript.AppendText(line+Environment.NewLine);
@@ -128,14 +129,14 @@ namespace CommanderX16
                     child.Exited+=(sender,ev)=>{
                         int exit=child.ExitCode;
                         try { if(!IsDisposed && IsHandleCreated) BeginInvoke(new Action(()=>{
-                            active=false; status.Text=exit==0?"Firmware session ended":"Firmware exited (code "+exit+"). See startup log.";refresh();
+                            active=false; SetFirmwareBooting(false); status.Text=exit==0?"Firmware session ended":"Firmware exited (code "+exit+"). See startup log.";refresh();
                         })); } catch(InvalidOperationException) {}
                         finally { child.Dispose(); }
                     };
                     if(!child.Start())throw new IOException("Windows did not start the firmware runtime.");
                     child.BeginOutputReadLine(); child.BeginErrorReadLine(); child.EnableRaisingEvents=true;
                 }
-                catch(Exception ex){proc?.Dispose();active=false;refresh();status.Text="Unable to start firmware";LauncherDialogs.Message(this,ex.Message,"Meatloaf firmware");}
+                catch(Exception ex){proc?.Dispose();active=false;SetFirmwareBooting(false);refresh();status.Text="Unable to start firmware";LauncherDialogs.Message(this,ex.Message,"Meatloaf firmware");}
             };
             refresh();
         }

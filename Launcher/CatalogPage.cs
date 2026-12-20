@@ -239,6 +239,7 @@ namespace CommanderX16
         private void SetCatalogBusy(bool busy, string message = null)
         {
             catalogBusy = busy;
+            RefreshGlobalActivity();
             SetDownloadBusy(cancelCatalog, ref catalogCancellation, busy);
             catalogActivity.Visible = busy;
             refreshCatalog.Enabled = catalogSearch.Enabled = downloadableOnly.Enabled = catalogTree.Enabled = !busy;

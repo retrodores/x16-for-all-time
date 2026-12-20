@@ -1,3 +1,8 @@
 /Launcher/bin/
 /Launcher/obj/
 /dist/
+
+/NativeOverlay/
+/native-package/
+/native-source/
+/native-live-evidence/

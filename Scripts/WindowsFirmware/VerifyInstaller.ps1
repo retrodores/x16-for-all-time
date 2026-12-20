@@ -3,7 +3,7 @@ $ErrorActionPreference='Stop'
 $setup=Start-Process -FilePath $Installer -Wait -PassThru -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',('/DIR="'+$InstallDir+'"'))
 if($setup.ExitCode -ne 0){throw "Installer exited $($setup.ExitCode)"}
 $exe=Join-Path $InstallDir 'X16ForAllTime.exe'
-if((Get-Item $exe).VersionInfo.FileVersion -ne '1.0.19.0'){throw 'Unexpected installer version'}
+if((Get-Item $exe).VersionInfo.FileVersion -ne '1.0.20.0'){throw 'Unexpected installer version'}
 $a=[Reflection.Assembly]::LoadFrom($exe)
 $main=$a.GetType('CommanderX16.MainForm',$true)
 $method=$main.GetMethod('PrepareFirmwareSession',[Reflection.BindingFlags]'Static,NonPublic')

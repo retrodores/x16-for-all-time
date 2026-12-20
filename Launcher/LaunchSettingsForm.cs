@@ -35,6 +35,8 @@ namespace CommanderX16
         public string EmuStartup => runningEmulator && PeripheralOptions.SupportsIec(Emulator) && meatloafEnabled.Checked
             ? RememberedEmuStartup : Launch.MountOnly;
         private readonly ComboBox builds = Combo(), profiles = ProfileCombo();
+        private readonly Label overlayVersion = new Label { AutoSize = true, AccessibleName = "Detected serial/network overlay" };
+        private readonly Button togglePreview = Button("Hide arguments");
         private readonly ComboBox cpu = OptionsFor(HardwareOptions.Cpu, HardwareOptions.CpuName);
         private readonly ComboBox mhz = OptionsFor(HardwareOptions.Clock,
             value => value + " MHz" + (value == "8" ? " (standard)" : ""));
@@ -137,40 +139,46 @@ namespace CommanderX16
             var tables = new[] { body, launchFields, columns, hardware, hardwareOutput, advancedFields };
             foreach (var table in tables) table.SuspendLayout();
             body.Padding = new Padding(12,10,12,2);
+            body.AutoSize = false;
+            body.Dock = DockStyle.Fill;
+            launchFields.AutoSize = false;
+            launchFields.Dock = DockStyle.Fill;
             if (program != null || fixedBuild)
             {
                 name.Text = program?.Name ?? profileName;
-                AddRow(body, Pair(program == null ? "Profile name" : "PRG name", name));
+                AddRow(body, LaunchPair(program == null ? "Profile name" : "PRG name", name));
             }
             if (program != null)
             {
                 prgPath.Text = program.Path ?? "";
                 startDefaults.Checked = settings.UsesStartDefaults(program);
-                AddRow(body, Pair("Program file", prgPath, Button("Browse…", PickProgram)));
+                AddRow(body, LaunchPair("Program file", prgPath, Button("Browse…", PickProgram)));
                 Disposed += (sender, args) => Catalog.DiscardExtraction(importedDirectory);
-                AddRow(body, Pair("Configuration", startDefaults));
+                AddRow(body, LaunchPair("Configuration", startDefaults));
             }
             else if (runOncePath != null)
             {
-                AddRow(body, Pair("Program file", new TextBox { Text = runOncePath, ReadOnly = true }));
-                AddRow(body, Pair("Run folder", new TextBox { Text = Path.GetDirectoryName(runOncePath), ReadOnly = true }));
+                AddRow(body, LaunchPair("Program file", new TextBox { Text = runOncePath, ReadOnly = true }));
+                AddRow(body, LaunchPair("Run folder", new TextBox { Text = Path.GetDirectoryName(runOncePath), ReadOnly = true }));
             }
             if (runningEmulator)
-                AddRow(body, Pair("Working folder", emuFolder, Button("Browse…", () => PickFolder(emuFolder))));
-            AddRow(launchFields, Pair("Emulator", builds));
+                AddRow(body, LaunchPair("Working folder", emuFolder, Button("Browse…", () => PickFolder(emuFolder))));
+            AddRow(launchFields, LaunchPair("Emulator", builds));
+            AddRow(launchFields, overlayVersion);
+            WrapText(overlayVersion, launchFields);
             if (!fixedBuild)
-                AddRow(launchFields, Pair(editingStartDefaults ? "Load settings" : "Prefill from profile", profiles));
-            AddRow(hardware, Pair("CPU", cpu));
-            AddRow(hardware, Pair("Clock", mhz));
-            AddRow(hardware, Pair("Banked RAM", ram));
-            AddRow(advancedFields, TwoFields(Pair("Clock override (MHz)", advancedClock), Pair("RAM override (KiB)", advancedRam)));
-            AddRow(hardwareOutput, Pair("Display scale", scale));
-            AddRow(hardwareOutput, Pair("Display", fullscreen));
-            AddRow(hardwareOutput, Pair("GIF output", gif, Button("Browse…", PickGif)));
-            AddRow(hardwareOutput, Pair("SD card image", sd));
-            AddRow(hardwareOutput, Pair("Host filesystem root", fs, Button("Browse…",()=>PickFolder(fs))));
+                AddRow(launchFields, LaunchPair(editingStartDefaults ? "Load settings" : "Prefill from profile", profiles));
+            AddRow(hardware, LaunchPair("CPU", cpu));
+            AddRow(hardware, LaunchPair("Clock", mhz));
+            AddRow(hardware, LaunchPair("Banked RAM", ram));
+            AddRow(advancedFields, TwoFields(LaunchPair("Clock override (MHz)", advancedClock), LaunchPair("RAM override (KiB)", advancedRam)));
+            AddRow(hardwareOutput, LaunchPair("Display scale", scale));
+            AddRow(hardwareOutput, LaunchPair("Display", fullscreen));
+            AddRow(hardwareOutput, LaunchPair("GIF output", gif, Button("Browse…", PickGif)));
+            AddRow(hardwareOutput, LaunchPair("SD card image", sd));
+            AddRow(hardwareOutput, LaunchPair("Host filesystem root", fs, Button("Browse…",()=>PickFolder(fs))));
             AddRow(hardwareOutput, noHostFs);
-            AddRow(hardwareOutput, Pair("System ROM", rom, Button("Browse…", PickRom)));
+            AddRow(hardwareOutput, LaunchPair("System ROM", rom, Button("Browse…", PickRom)));
             if (!LaunchingNow) AddRow(hardwareOutput, autorun);
             columns.ColumnCount = 2;
             columns.RowCount = 1;
@@ -179,6 +187,7 @@ namespace CommanderX16
             hardwareOutput.Margin = new Padding(12, 0, 0, 0);
             columns.Controls.Add(hardware, 0, 0);
             columns.Controls.Add(hardwareOutput, 1, 0);
+            AdaptiveColumns(columns, hardware, hardwareOutput, 655);
             var tabs = new TabControl {Dock=DockStyle.Fill};
             AddTab(tabs, "System", columns);
             AddRow(networkFields, serialCard);
@@ -186,11 +195,11 @@ namespace CommanderX16
             AddTab(tabs, "Network", networkFields);
             var iec = Table();
             AddRow(meatloafFields, Flow(meatloafEnabled,iecSupport));
-            AddRow(meatloafFields, TwoFields(Pair("Device (8–15)", meatloafDevice, Button("Find free ID",()=>PickFreeDevice(true))), Pair("Preset",meatloafPreset)));
+            AddRow(meatloafFields, TwoFields(LaunchPair("Device (8–15)", meatloafDevice, Button("Find free ID",()=>PickFreeDevice(true))), LaunchPair("Preset",meatloafPreset)));
             meatloafUrl.AccessibleName = "Initial URL or ML: code";
-            AddRow(meatloafFields, Pair("Initial URL / ML: code", meatloafUrl));
-            AddRow(meatloafFields, TwoFields(Pair("On startup", meatloafStartup), meatloafReadOnly));
-            AddRow(meatloafFields, Pair("Local file root", meatloafRoot, Button("Browse…",()=>PickFolder(meatloafRoot))));
+            AddRow(meatloafFields, LaunchPair("Initial URL / ML: code", meatloafUrl));
+            AddRow(meatloafFields, TwoFields(LaunchPair("On startup", meatloafStartup), meatloafReadOnly));
+            AddRow(meatloafFields, LaunchPair("Local file root", meatloafRoot, Button("Browse…",()=>PickFolder(meatloafRoot))));
             AddRow(meatloafFields, Flow(meatloafNetwork, iecSrq, terminalPreset, meatloafHint));
             terminalPreset.Click += (sender,args) =>
             {
@@ -217,13 +226,13 @@ namespace CommanderX16
             diskHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,30));
             iecEnabled.Anchor=AnchorStyles.Left;
             diskHeader.Controls.Add(iecEnabled,0,0);
-            diskHeader.Controls.Add(Pair("Device (8–11)", iecDevice, Button("Find free ID",()=>PickFreeDevice(false))),1,0);
-            var modelPair=Pair("Model",iecModel);
+            diskHeader.Controls.Add(LaunchPair("Device (8–11)", iecDevice, Button("Find free ID",()=>PickFreeDevice(false))),1,0);
+            var modelPair=LaunchPair("Model",iecModel);
             modelPair.ColumnStyles[0].Width=60;
             diskHeader.Controls.Add(modelPair,2,0);
             AddRow(iecDisk,diskHeader);
-            AddRow(iecDisk, Pair("D64 image", iecImage, Button("Browse…",()=>PickFile(iecImage,"D64 images (*.d64)|*.d64"))));
-            AddRow(iecDisk, Pair("Drive DOS ROM", iecRom, Button("Browse…",()=>PickFile(iecRom,"ROM images (*.rom;*.bin)|*.rom;*.bin|All files (*.*)|*.*"))));
+            AddRow(iecDisk, LaunchPair("D64 image", iecImage, Button("Browse…",()=>PickFile(iecImage,"D64 images (*.d64)|*.d64"))));
+            AddRow(iecDisk, LaunchPair("Drive DOS ROM", iecRom, Button("Browse…",()=>PickFile(iecRom,"ROM images (*.rom;*.bin)|*.rom;*.bin|All files (*.*)|*.*"))));
             AddRow(iecDisk,driveHint);
             AddRow(iec, iecDisk);
             AddTab(tabs, "IEC", iec);
@@ -231,25 +240,19 @@ namespace CommanderX16
             var advancedPage=Table();
             AddRow(advancedPage, advanced);
             AddRow(advancedPage, advancedFields);
-            AddRow(advancedPage, TwoFields(Pair("Serial address (hex)", serialAddress), Pair("Serial port B", serialBMode)));
-            AddRow(advancedPage, Pair("TCP or COM endpoint", serialBTarget));
-            AddRow(advancedPage, TwoFields(Pair("HostFS device (8–31)", hostDevice), legacySerial));
-            AddRow(advancedPage, TwoFields(writebackEnabled, Pair("New D64 copy", iecWriteback, Button("Browse…",()=>PickOutput(iecWriteback,"D64 images (*.d64)|*.d64")))));
+            AddRow(advancedPage, TwoFields(LaunchPair("Serial address (hex)", serialAddress), LaunchPair("Serial port B", serialBMode)));
+            AddRow(advancedPage, LaunchPair("TCP or COM endpoint", serialBTarget));
+            AddRow(advancedPage, TwoFields(LaunchPair("HostFS device (8–31)", hostDevice), legacySerial));
+            AddRow(advancedPage, TwoFields(writebackEnabled, LaunchPair("New D64 copy", iecWriteback, Button("Browse…",()=>PickOutput(iecWriteback,"D64 images (*.d64)|*.d64")))));
             AddRow(advancedPage, writebackHint);
-            AddRow(advancedPage, Pair("New IEC trace CSV", iecTrace, Button("Browse…",()=>PickOutput(iecTrace,"CSV files (*.csv)|*.csv"))));
+            AddRow(advancedPage, LaunchPair("New IEC trace CSV", iecTrace, Button("Browse…",()=>PickOutput(iecTrace,"CSV files (*.csv)|*.csv"))));
             firmwareImage.AccessibleName="Actual firmware is separate from native launch settings";
             fastSerial.AccessibleName="Fast serial is only in the firmware preview tab";
-            AddRow(advancedPage, TwoFields(Pair("Firmware backend",firmwareImage),fastSerial));
-            AddRow(advancedPage, Pair("Extra arguments", extra));
+            AddRow(advancedPage, TwoFields(LaunchPair("Firmware backend",firmwareImage),fastSerial));
+            AddRow(advancedPage, LaunchPair("Extra arguments", extra));
             AddTab(tabs,"Advanced",advancedPage);
-            AddRow(launchFields,tabs,SizeType.Absolute,360);
-            var tabRow = launchFields.RowStyles[launchFields.RowCount-1];
-            ClientSizeChanged += (sender,args) =>
-            {
-                float dpi=DeviceDpi/96f;
-                tabRow.Height = Math.Max(250*dpi,ClientSize.Height-270*dpi);
-            };
-            AddRow(body, launchFields);
+            AddRow(launchFields,tabs,SizeType.Percent,100);
+            AddRow(body, launchFields, SizeType.Percent, 100);
             AddRow(body,effective);
             WrapText(effective,body);
             WrapText(iecSupport,iec);
@@ -270,15 +273,36 @@ namespace CommanderX16
                     catch (Exception error) { LauncherDialogs.Message(this,error.Message,"Copy BASIC"); }
                 }
             };
-            AddRow(body, Flow(commandLabel,copyStartupBasic,startupPreview));
-            AddRow(body, preview, SizeType.Absolute, 64);
+            var copyArgs=Button("Copy arguments", () =>
+            {
+                try { if (!string.IsNullOrEmpty(preview.Text)) Clipboard.SetText(overlayVersion.Text + Environment.NewLine + "Executable: " + (Emulator?.Exe ?? "(none)") + Environment.NewLine + preview.Text); }
+                catch (Exception error) { LauncherDialogs.Message(this,error.Message,"Copy arguments"); }
+            });
+            AddRow(body, Flow(commandLabel,togglePreview,copyArgs,copyStartupBasic));
+            AddRow(body,startupPreview);
+            AddRow(body, preview, SizeType.Absolute, 52);
+            var previewRow = body.RowStyles[body.RowCount-1];
+            togglePreview.AccessibleName = "Show or hide command preview";
+            togglePreview.Click += (sender,args) =>
+            {
+                preview.Visible = !preview.Visible;
+                previewRow.Height = preview.Visible ? 52 * DeviceDpi / 96f : 0;
+                togglePreview.Text = preview.Visible ? "Hide arguments" : "Show arguments";
+                body.PerformLayout();
+            };
 
             var cancel = Button("Cancel");
             cancel.DialogResult = DialogResult.Cancel;
             confirm = Button(LaunchingNow ? "Run" : "Save", Confirm);
             var actions = clearAction == null ? Flow(confirm, cancel)
                 : Flow(confirm, Button(clearAction, () => DialogResult = DialogResult.Abort), cancel);
-            AddScrollableContent(this, body, actions);
+            var layout = Table();
+            layout.AutoSize = false;
+            layout.Dock = DockStyle.Fill;
+            actions.Padding = new Padding(12, 4, 12, 8);
+            AddRow(layout, body, SizeType.Percent, 100);
+            AddRow(layout, actions);
+            Controls.Add(layout);
             var area = Screen.FromControl(this).WorkingArea;
             MinimumSize = new Size(Math.Min(720,area.Width),Math.Min(540,area.Height));
             Size = new Size(Math.Min(Width,area.Width),Math.Min(Height,area.Height));
@@ -350,6 +374,44 @@ namespace CommanderX16
             foreach (var table in tables.Reverse()) table.ResumeLayout(false);
         }
 
+        private static TableLayoutPanel LaunchPair(string label, Control field, params Control[] actions)
+        {
+            var pair = MainForm.Pair(label, field, actions);
+            pair.ColumnStyles[0].SizeType = SizeType.AutoSize;
+            return pair;
+        }
+
+        private static void AdaptiveColumns(TableLayoutPanel row, Control left, Control right, int threshold)
+        {
+            bool stacked = false;
+            bool arranging = false;
+            void Reflow()
+            {
+                if (arranging || row.ClientSize.Width <= 0) return;
+                bool next = row.ClientSize.Width < threshold * row.DeviceDpi / 96f;
+                if (next == stacked) return;
+                arranging = true;
+                row.SuspendLayout();
+                try
+                {
+                    stacked = next;
+                    row.Controls.Remove(right);
+                    row.ColumnStyles.Clear();
+                    row.RowStyles.Clear();
+                    row.ColumnCount = next ? 1 : 2;
+                    row.RowCount = next ? 2 : 1;
+                    row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, next ? 100 : 50));
+                    if (!next) row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+                    row.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+                    if (next) row.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+                    row.Controls.Add(right, next ? 0 : 1, next ? 1 : 0);
+                }
+                finally { row.ResumeLayout(true); arranging = false; }
+            }
+            row.SizeChanged += (sender, args) => Reflow();
+            row.HandleCreated += (sender, args) => Reflow();
+        }
+
         private static TableLayoutPanel TwoFields(Control left, Control right)
         {
             var row=Table();
@@ -359,6 +421,7 @@ namespace CommanderX16
             row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
             row.Controls.Add(left,0,0);
             row.Controls.Add(right,1,0);
+            AdaptiveColumns(row, left, right, 660);
             return row;
         }
 
@@ -370,6 +433,7 @@ namespace CommanderX16
         }
         private void UpdatePeripheralControls()
         {
+            overlayVersion.Text = SerialNetworkOverlay.Describe(Emulator);
             bool supported=PeripheralOptions.SupportsIec(Emulator);
             bool upstream=Emulator?.UpstreamOptions==true;
             bool disk=supported && iecEnabled.Checked, meat=supported && meatloafEnabled.Checked;
@@ -679,6 +743,8 @@ namespace CommanderX16
                 if (string.Equals(Path.GetExtension(path), ".zip", StringComparison.OrdinalIgnoreCase))
                 {
                     importingProgram = true;
+                    UseWaitCursor = true;
+                    effective.Text = "Extracting ZIP…";
                     confirm.Enabled = false;
                     preview.Text = "Extracting ZIP…";
                     extracted = Path.Combine(SettingsStore.Home, "LocalPrograms", Guid.NewGuid().ToString("N"));
@@ -707,7 +773,7 @@ namespace CommanderX16
             {
                 Catalog.DiscardExtraction(extracted);
                 importingProgram = false;
-                if (!IsDisposed) UpdatePreview();
+                if (!IsDisposed) { UseWaitCursor = false; UpdatePreview(); }
             }
         }
 

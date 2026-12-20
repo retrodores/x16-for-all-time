@@ -11,6 +11,7 @@ namespace CommanderX16
     internal sealed class InstallForm : Form
     {
         private readonly SettingsStore store;
+        private readonly Emulator preferred;
         private readonly ComboBox releases = Combo();
         private readonly TextBox parent = Entry(), folderName = Entry();
         private readonly TextBox destination = new TextBox { ReadOnly = true, Dock = DockStyle.Fill };
@@ -26,15 +27,17 @@ namespace CommanderX16
             MarqueeAnimationSpeed = 25, AccessibleName = "Emulator installer activity"
         };
         private readonly Label status = new Label { AutoSize = true };
+        private readonly Label overlayInfo = new Label { AutoSize = true, AccessibleName = "Installed and available overlay versions" };
         private readonly Button install = Button("Install"), refresh = Button("Check for versions");
         private readonly TableLayoutPanel body = Table();
         private bool busy;
         private string overwritePath;
         public string EmulatorId { get; private set; }
 
-        public InstallForm(SettingsStore store)
+        public InstallForm(SettingsStore store, Emulator preferred = null)
         {
             this.store = store;
+            this.preferred = preferred;
             Text = "Install or update X16Emu";
             Font = new Font("Segoe UI", 10);
             AutoScaleMode = AutoScaleMode.Dpi;
@@ -45,13 +48,15 @@ namespace CommanderX16
             body.Padding = new Padding(14);
             var intro = new Label
             {
-                Text = "Choose a release. Each version installs into its own folder.",
+                Text = "Choose a release. Existing installations are backed up before replacement; your profiles remain registered.",
                 AutoSize = true, Margin = new Padding(0, 0, 0, 10)
             };
             AddRow(body, intro);
             WrapText(intro, body);
             AddRow(body, Pair("Windows release", releases, refresh));
             AddRow(body, serialOverlay);
+            AddRow(body, overlayInfo);
+            WrapText(overlayInfo,body);
             var browse = Button("Browse…", Browse);
             AddRow(body, Pair("Install parent", parent, browse));
             parent.EnabledChanged += (sender, args) => browse.Enabled = parent.Enabled;
@@ -125,6 +130,9 @@ namespace CommanderX16
             destination.Text = "";
             var selected = releases.SelectedItem as Release;
             serialOverlay.Enabled = !busy && SerialNetworkOverlay.Supports(selected);
+            var versions = store.Data.Emulators.Where(e => Same(e.Release, selected?.Tag) && File.Exists(e.Exe) && SerialNetworkOverlay.IsKnownVersion(e.SerialOverlayVersion)).Select(e => e.SerialOverlayVersion).Distinct();
+            overlayInfo.Text = SerialNetworkOverlay.Supports(selected) ?
+                "Installed: " + (versions.Any() ? string.Join(", ", versions) : "no verified overlay registered") + "  |  Available: " + SerialNetworkOverlay.Version : "";
             if (busy) return;
             if (selected == null)
             {
@@ -150,7 +158,7 @@ namespace CommanderX16
                     EmulatorFolders.CheckDirectory(path, store.Data, RegisteredAt(path));
                     overwrite.Enabled = true;
                     status.Text = overwrite.Checked
-                        ? "The previous installation will be permanently deleted after the replacement is registered."
+                        ? "The old installation is retained in a backup folder; profiles keep their existing IDs."
                         : "Destination already exists. Choose another folder or check Overwrite.";
                     install.Enabled = overwrite.Checked;
                     return;
@@ -168,6 +176,7 @@ namespace CommanderX16
         {
             busy = value;
             activity.Visible = value;
+            UseWaitCursor = value;
             releases.Enabled = parent.Enabled = folderName.Enabled = refresh.Enabled = !value;
             install.Enabled = overwrite.Enabled = false;
             serialOverlay.Enabled = !value && SerialNetworkOverlay.Supports(releases.SelectedItem as Release);
@@ -190,11 +199,20 @@ namespace CommanderX16
                 releases.Items.AddRange(available.Cast<object>().ToArray());
                 int index = previous == null ? -1 : Array.FindIndex(available,
                     r => Same(r.Tag, previous.Tag) && Same(r.Asset, previous.Asset));
+                if (index < 0 && preferred != null) index = Array.FindIndex(available, r => Same(r.Tag, preferred.Release) && Same(r.Asset, preferred.Asset));
                 if (index < 0 && Environment.Is64BitOperatingSystem)
                     index = Array.FindIndex(available, r => r.Asset.IndexOf("win64", StringComparison.OrdinalIgnoreCase) >= 0);
                 if (index < 0)
                     index = Array.FindIndex(available, r => r.Asset.IndexOf("win32", StringComparison.OrdinalIgnoreCase) >= 0);
                 releases.SelectedIndex = Math.Max(0, index);
+                if (previous == null && preferred != null && SerialNetworkOverlay.Supports(releases.SelectedItem as Release) &&
+                    SerialNetworkOverlay.IsKnownVersion(preferred.SerialOverlayVersion) &&
+                    !string.IsNullOrEmpty(preferred.InstallRoot) && Directory.Exists(preferred.InstallRoot))
+                {
+                    serialOverlay.Checked = true;
+                    parent.Text = Path.GetDirectoryName(preferred.InstallRoot);
+                    folderName.Text = Path.GetFileName(preferred.InstallRoot);
+                }
             }
             catch (Exception error) { failure = "Release check failed. " + error.Message; }
             finally
@@ -225,7 +243,7 @@ namespace CommanderX16
                 if (replace)
                 {
                     EmulatorFolders.CheckDelete(path, store.Data, existing);
-                    if (!LauncherDialogs.Confirm(this, "Replace this installation? The old folder and its contents will be permanently deleted after the replacement is registered." +
+                    if (!LauncherDialogs.Confirm(this, "Replace this installation? The old folder is retained in a backup directory. The replacement keeps registered profiles." +
                         Environment.NewLine + Environment.NewLine + path, Text)) return;
                 }
                 bool withOverlay = serialOverlay.Checked && SerialNetworkOverlay.Supports(selected);
@@ -259,22 +277,8 @@ namespace CommanderX16
                 recorded = true;
                 EmulatorId = id;
                 if (backup != null)
-                {
-                    status.Text = "Removing the previous installation…";
-                    try
-                    {
-                        await Task.Run(() =>
-                        {
-                            EmulatorFolders.CheckDelete(backup, store.Data, null);
-                            Directory.Delete(backup, recursive: true);
-                        });
-                    }
-                    catch (Exception error)
-                    {
-                        LauncherDialogs.Message(this, "The replacement is installed, but the previous folder could not be fully deleted." +
-                            Environment.NewLine + backup + Environment.NewLine + error.Message, Text);
-                    }
-                }
+                    LauncherDialogs.Message(this, "Replacement installed. Previous installation retained at:" +
+                        Environment.NewLine + backup, Text);
                 DialogResult = DialogResult.OK;
             }
             catch (Exception error)

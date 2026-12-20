@@ -1,5 +1,5 @@
 #define AppName "X16 For All Time"
-#define AppVersion "1.0.19"
+#define AppVersion "1.0.20"
 #define BinDir "..\Launcher\bin\Release"
 
 [Setup]
@@ -31,6 +31,7 @@ Source: "{#BinDir}\X16ForAllTime.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#BinDir}\X16ForAllTime.exe.config"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#BinDir}\X16.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#BinDir}\DiagnosticKits\*"; DestDir: "{app}\DiagnosticKits"; Flags: ignoreversion recursesubdirs
+Source: "..\NativeOverlay\x16emu-serial-network-windows-x86_64.zip"; DestDir: "{app}\NativeOverlay"; Flags: ignoreversion
 Source: "..\FirmwareRuntime\*"; DestDir: "{app}\FirmwareRuntime"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist
 
 [Icons]
