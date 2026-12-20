@@ -5,6 +5,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: windows-firmware-preview
+  cancel-in-progress: true
 jobs:
   windows:
     runs-on: windows-2022
@@ -16,7 +19,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: oodler577/x16-emulator
-          ref: 0bf53a5dfc71a8eea0512e87c3731cdfa98d4e12
+          ref: e1f0700f0e7cacdec009098303fa747b686f4e2b
           path: emulator-source
           persist-credentials: false
       - uses: msys2/setup-msys2@v2
@@ -146,4 +149,4 @@ jobs:
         run: |
           cd dist
           tr -d '\r' < SHA256SUMS | sha256sum -c
-          gh release create v1.0.19-firmware-preview.1 X16ForAllTime-1.0.19-Setup.exe SHA256SUMS --target "${GITHUB_SHA}" --prerelease --title "X16 For All Time 1.0.19 — Actual Meatloaf firmware preview" --notes "Windows actual Meatloaf ESP32-S3 firmware preview. Native -meatloaf remains the normal Emu only/Favorites backend. New Meatloaf firmware tab launches the actual firmware; device 8 drive, 16 network. Requires exact official R49 ROM. At 2 MHz explicit temporary IEC timing calibration; original ROM remains untouched. Real negotiated SRQ/DATA fast-byte support requires a compatible guest driver; stock BASIC LOAD remains ordinary IEC. The flash is session-only; relaunch on reset. No physical hardware or U0 block-burst claim. See bundled FirmwareRuntime/README.md and https://github.com/oodler577/x16-emulator/tree/0bf53a5dfc71a8eea0512e87c3731cdfa98d4e12/packaging/firmware-preview for exact firmware source patch, build inputs and licenses."
+          gh release create v1.0.19-firmware-preview.2 X16ForAllTime-1.0.19-Setup.exe SHA256SUMS --target "${GITHUB_SHA}" --prerelease --title "X16 For All Time 1.0.19 — Actual Meatloaf firmware preview" --notes "Windows actual Meatloaf ESP32-S3 firmware preview. Native -meatloaf remains the normal Emu only/Favorites backend. New Meatloaf firmware tab launches the actual firmware; device 8 drive, 16 network. Requires exact official R49 ROM. At 2 MHz explicit temporary IEC timing calibration; original ROM remains untouched. Real negotiated SRQ/DATA fast-byte support requires a compatible guest driver; stock BASIC LOAD remains ordinary IEC. The flash is session-only; relaunch on reset. No physical hardware or U0 block-burst claim. See bundled FirmwareRuntime/README.md and https://github.com/oodler577/x16-emulator/tree/e1f0700f0e7cacdec009098303fa747b686f4e2b/packaging/firmware-preview for exact firmware source patch, build inputs and licenses."
