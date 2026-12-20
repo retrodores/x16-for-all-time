@@ -35,7 +35,8 @@ default. The stable overlay and original firmware remain separate.
   architecture has reduced wall time substantially (8 MHz full root
   guest bridge about 23 seconds rather than 139), but is not interactive.
   A live ML:X16DEMO64 listing and PTERM-X16 loopback receive via original
-  firmware device 16 have passed at 8 MHz, including real SRQ notification.
+  firmware device 16 have passed, including real SRQ notification in the
+  terminal at 8 MHz and calibrated 2 MHz.
   Actual burst serial, continuous reset/persistence, and Windows runtime
   validation remain incomplete. The firmware and 1571 burst controls
   remain unavailable; no ROM is silently retimed by the launcher.
