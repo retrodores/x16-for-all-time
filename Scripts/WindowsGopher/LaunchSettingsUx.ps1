@@ -65,6 +65,14 @@ try {
     $page=$tab.TabPages[2]
     $visibleBottom=$page.PointToScreen([Drawing.Point]::new(0,$page.ClientSize.Height)).Y
     $romBottom=$rom.PointToScreen([Drawing.Point]::new(0,$rom.Height)).Y
+    function Dump($c,$depth=0){
+        if (!$c.Visible) {return}
+        Write-Host ((' '*$depth)+$c.GetType().Name+" pos=$($c.Location) size=$($c.Size) text="+($c.Text -replace "\r?\n"," ").Substring(0,[Math]::Min(65,($c.Text -replace "\r?\n"," ").Length)))
+        if($c.GetType().Name -eq 'TableLayoutPanel'){Write-Host ((' '*$depth)+" rows: "+($c.GetRowHeights() -join ','))}
+        foreach($child in $c.Controls){Dump $child ($depth+1)}
+    }
+    Dump $form
+    Shot $form 'iec-diagnostic.png'
     Need ($romBottom -le $visibleBottom) "Drive ROM is clipped at 988 x 700: $romBottom > $visibleBottom"
     Shot $form 'iec.png'
     $largeHeight=$tab.Height
