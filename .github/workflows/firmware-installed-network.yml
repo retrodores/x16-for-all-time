@@ -1,0 +1,70 @@
+name: Installed actual firmware terminal and ML diagnostics
+on:
+  push:
+    branches: [firmware-installed-network-diagnostics]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  network:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        mhz: [2,8]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: oodler577/x16-emulator
+          ref: ba271085a48b660bc00e8720b80784ef448f2b36
+          path: emulator-source
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: X16ForAllTime-Installer-Candidate
+          run-id: 50590674796
+          github-token: ${{ github.token }}
+          path: setup
+      - name: Verify and install candidate; fetch pinned ROM
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          $exe=Get-Item setup/X16ForAllTime-1.0.19-Setup.exe
+          $hash=(Get-FileHash $exe.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          if($hash -ne ((Get-Content setup/SHA256SUMS).Split(' ')[0])){throw 'Setup hash differs'}
+          $folder=Join-Path $env:RUNNER_TEMP 'firmware-network-install'
+          $p=Start-Process -FilePath $exe.FullName -Wait -PassThru -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',('/DIR="'+$folder+'"'))
+          if($p.ExitCode -ne 0){throw "Installer failed $($p.ExitCode)"}
+          cd emulator-source
+          python tests/fetch_test_rom.py
+          if($LASTEXITCODE -ne 0){throw 'ROM fetch failed'}
+          New-Item -ItemType Directory -Force evidence | Out-Null
+      - name: Actual installed PTERM receive and SRQ notification
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          $r=Join-Path $env:RUNNER_TEMP 'firmware-network-install\FirmwareRuntime'
+          $env:PATH="$r;$env:PATH"
+          cd emulator-source
+          # The addon executes the actual installed X16 in-process, so the standalone
+          # x16emu path parameter is unused in this mode.
+          python -u tools/run_firmware_network_probe.py --relay "$r\esp-emu-relay.exe" --mode terminal --image "$r\firmware.bin" --wasm-module "$r\esp_emu.js" --node-addon "$r\x16_firmware_node.node" --x16emu "$r\node.exe" --rom build/test-rom.bin --output evidence/terminal --mhz ${{ matrix.mhz }} --timeout 120
+          if($LASTEXITCODE -ne 0){throw 'PTERM fixture failed'}
+      - name: Actual installed fast ML short code directory (external endpoint)
+        if: always()
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          $r=Join-Path $env:RUNNER_TEMP 'firmware-network-install\FirmwareRuntime'
+          $env:PATH="$r;$env:PATH"
+          cd emulator-source
+          python -u tools/run_firmware_network_probe.py --relay "$r\esp-emu-relay.exe" --mode ml-fast-directory --image "$r\firmware.bin" --wasm-module "$r\esp_emu.js" --node-addon "$r\x16_firmware_node.node" --x16emu "$r\node.exe" --rom build/test-rom.bin --output evidence/ml-fast-directory --mhz ${{ matrix.mhz }} --timeout 210
+          if($LASTEXITCODE -ne 0){throw 'Live ML diagnostic failed; inspect network response'}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: installed-network-${{ matrix.mhz }}mhz
+          path: emulator-source/evidence/**
+          if-no-files-found: warn
