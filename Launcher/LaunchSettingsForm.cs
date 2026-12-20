@@ -77,8 +77,8 @@ namespace CommanderX16
         private readonly CheckBox meatloafNetwork=new CheckBox {Text="Network device (16)", AutoSize=true};
         private readonly CheckBox iecSrq=new CheckBox {Text="Enable SRQ", AutoSize=true};
         private readonly Button terminalPreset=new Button {Text="X16 terminal preset", AutoSize=true};
-        private readonly CheckBox fastSerial=new CheckBox {Text="1571 fast serial (not available)", AutoSize=true, Enabled=false};
-        private readonly TextBox firmwareImage=new TextBox {Text="ESP32 runtime in development", Enabled=false};
+        private readonly CheckBox fastSerial=new CheckBox {Text="Fast serial: see firmware tab", AutoSize=true, Enabled=false};
+        private readonly TextBox firmwareImage=new TextBox {Text="Use Meatloaf firmware tab (preview)", Enabled=false};
         private readonly CheckBox meatloafReadOnly = new CheckBox {Text="Read-only local files and HTTP", AutoSize=true};
         private readonly TableLayoutPanel iecDisk = Table(), meatloafFields = Table(), networkFields = Table();
         private readonly Label iecSupport = new Label {AutoSize=true};
@@ -237,8 +237,8 @@ namespace CommanderX16
             AddRow(advancedPage, TwoFields(writebackEnabled, Pair("New D64 copy", iecWriteback, Button("Browse…",()=>PickOutput(iecWriteback,"D64 images (*.d64)|*.d64")))));
             AddRow(advancedPage, writebackHint);
             AddRow(advancedPage, Pair("New IEC trace CSV", iecTrace, Button("Browse…",()=>PickOutput(iecTrace,"CSV files (*.csv)|*.csv"))));
-            firmwareImage.AccessibleName="Original Meatloaf firmware runtime (unavailable)";
-            fastSerial.AccessibleName="1571 fast serial and burst transfers (unavailable)";
+            firmwareImage.AccessibleName="Actual firmware is separate from native launch settings";
+            fastSerial.AccessibleName="Fast serial is only in the firmware preview tab";
             AddRow(advancedPage, TwoFields(Pair("Firmware backend",firmwareImage),fastSerial));
             AddRow(advancedPage, Pair("Extra arguments", extra));
             AddTab(tabs,"Advanced",advancedPage);

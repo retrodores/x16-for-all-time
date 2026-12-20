@@ -73,7 +73,7 @@ namespace CommanderX16
             AddRow(body,Flow(network,burst));
             var location=Entry(); location.Text=store.Data.FirmwareInitial??""; location.AccessibleName="Firmware initial URL or ML code";
             var list=new CheckBox {Text="List directory on startup",Checked=store.Data.FirmwareList,AutoSize=true};
-            AddRow(body,Pair("Initial directory URL / ML: code",location,Button("X16DEMO64",()=>{network.Checked=true;location.Text="ML:X16DEMO64";})));
+            AddRow(body,Pair("Directory URL / ML:",location,Button("X16DEMO64",()=>{network.Checked=true;location.Text="ML:X16DEMO64";})));
             AddRow(body,Flow(list,Button("Copy BASIC commands",()=>{
                 Clipboard.SetText("LOAD\"$\",8\nLIST\n");
             })));

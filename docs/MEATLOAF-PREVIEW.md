@@ -59,3 +59,17 @@ Use with trusted programs. Native Meatloaf read-only protects file and HTTP
 writes only, not socket sends. No ROM or original firmware is bundled.
 
 [Emulator preview](https://github.com/oodler577/x16-emulator/releases/tag/serial-network-v0.6.0-preview.2).
+
+## Actual firmware preview (1.0.19)
+The separate Meatloaf firmware tab starts the optional interactive Windows runtime
+with a private flash instance. Native Meatloaf remains the ordinary Emu only
+and Favorites backend. Choose an unmodified official R49 rom.bin; 2 MHz
+requires the explicit temporary timing-copy checkbox. Drive device is 8;
+network interface is 16, with a session-specific token-protected loopback
+relay and public destinations only. The initial URL/ML: field mounts a directory,
+and the optional list action reads DOS status before listing. Ordinary LOAD uses
+standard IEC; guest-aware negotiated SRQ/DATA fast serial is available with
+the checkbox but does not patch the stock KERNAL or implement U0 block commands.
+Flash changes are session-only; relaunch on guest reset. No ROM is bundled.
+Windows release is gated by the firmware-preview CI workflow. Exact source
+and image provenance are in the embedded FirmwareRuntime/README.md.
