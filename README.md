@@ -46,9 +46,9 @@ Browse the Commander X16 SD Card Starter Kit as a folder tree. Search by program
 
 Use **Register existing** for an unpacked folder or executable, including renamed builds. **Install or update** installs official Windows releases side by side. **Edit emulator** updates the build name, executable path, and whether standard X16Emu options are supported. ROM and extra arguments are set in the build’s profile.
 
-For automatic setup, select **R49 Win64** and check **Install Serial/Network + Meatloaf / SRQ preview**. This test build downloads and verifies the 0.6.0-preview.2 ZIP and applies it to a clean R49 install in a separate folder by default. The stable overlay remains 0.5.0. To upgrade an existing managed overlay, select its existing install location and choose **Overwrite existing installation** to retain the emulator registration and saved profiles.
+For automatic setup, select **R49 Win64** and check **Install Serial/Network + Meatloaf / SRQ 0.6.0**. The launcher verifies and applies its bundled native overlay ZIP to a clean R49 install in a separate folder by default. To upgrade an existing managed overlay, select its existing install location and choose **Overwrite existing installation** to retain the emulator registration and saved profiles.
 
-For manual setup, extract the full overlay ZIP over a copy of a clean R49 Win64 install. Retain the stock R49 `rom.bin` and all DLLs supplied in the overlay. Then use **Register existing** or **Edit emulator** to select the overlaid executable. X16 For All Time recognizes 0.6.0-preview.2, 0.6.0-preview.1, 0.5.0, 0.4.0, 0.3.1, 0.3.0 and known 0.2.1 and 0.2.0 installs. **Enable serial card** starts checked for a new overlay configuration and can be turned off per profile or program. Overlays 0.3.0 and later also provide **Enable Calypso card**. You can enable either card or both in a launch profile. Stock R49 leaves both controls disabled. [Download the stable 0.5.0 overlay](https://github.com/oodler577/x16-emulator/releases/download/serial-network-v0.5.0/x16emu-serial-network-windows-x86_64.zip)
+For manual setup, extract the full overlay ZIP over a copy of a clean R49 Win64 install. Retain the stock R49 `rom.bin` and all DLLs supplied in the overlay. Then use **Register existing** or **Edit emulator** to select the overlaid executable. X16 For All Time recognizes 0.6.0 (including the byte-identical tested 0.6.0-preview.3 executable), 0.6.0-preview.2, 0.6.0-preview.1, 0.5.0, 0.4.0, 0.3.1, 0.3.0 and known 0.2.1 and 0.2.0 installs. **Enable serial card** starts checked for a new overlay configuration and can be turned off per profile or program. Overlays 0.3.0 and later also provide **Enable Calypso card**. You can enable either card or both in a launch profile. Stock R49 leaves both controls disabled. [Download the native overlay packaged with this release](https://github.com/retrodores/x16-for-all-time/releases/download/v1.0.21/x16emu-serial-network-windows-x86_64.zip)
 
 To try the bundled Gopher demo, use **Run once…** to open `x16net-gopher.prg` in the overlaid emulator's folder. Keep the supplied `x16net.bin` alongside it, choose the overlaid emulator, and enable the serial card.
 
@@ -63,11 +63,11 @@ The port specification describes the launcher, X16 Files JSON feed, ZIP handling
 
 ## Build on Windows
 
-Use a Visual Studio Developer PowerShell with the .NET Framework 4.8 targeting pack and Inno Setup 6. Run .\Build.ps1 to compile the application and create `dist\X16ForAllTime-1.0.17-Setup.exe`. Use -ISCC if Inno Setup is installed elsewhere. Windows PowerShell 5.1 handles emulator release discovery and installation.
+Use a Visual Studio Developer PowerShell with the .NET Framework 4.8 targeting pack and Inno Setup 6. Stage the hash-verified NativeOverlay and FirmwareRuntime packages as documented in the release workflow, then run .\Build.ps1 to compile the application and create `dist\X16ForAllTime-1.0.21-Setup.exe`. Use -ISCC if Inno Setup is installed elsewhere. Windows PowerShell 5.1 handles emulator release discovery and installation.
 
 ## Installing and removing emulators
 
-The installer shows progress while checking releases, downloading, verifying, extracting and installing. **Overwrite existing installation** permanently deletes the previous emulator folder after the replacement is installed and registered. If replacement or registration fails, the launcher attempts to restore the original folder. Existing registrations keep their profiles and PRG assignments. PRG entries and their settings can be edited before an emulator is available.
+The installer shows progress while checking releases, downloading, verifying, extracting and installing. **Overwrite existing installation** retains the previous emulator folder as a backup after the replacement is installed and registered. If replacement or registration fails, the launcher attempts to restore the original folder. Existing registrations keep their profiles and PRG assignments. PRG entries and their settings can be edited before an emulator is available.
 
 ## Contributing
 
@@ -106,9 +106,9 @@ and D64s are required only for the 1541.
 
 [Full IEC compatibility documentation](https://github.com/oodler577/x16-emulator/blob/serial-network/IEC.md).
 
-### Meatloaf short codes and IEC networking (preview)
+### Native Meatloaf short codes and IEC networking
 
-With the corresponding 0.6.0 preview overlay, enable Meatloaf in IEC and enter
+With the 0.6.0 overlay, enable Meatloaf in IEC and enter
 a full HTTP(S) URL or a short code such as `ML:X16FILES` in the wide mount field.
 The separate Network device (16) option enables TCP, basic Telnet and connected UDP IEC networking.
 Enable SRQ to receive data-ready interrupts, or leave it off for polling.
@@ -119,7 +119,10 @@ device settings unchanged. Device 16 must not be occupied by HostFS. The
 terminal can also run with SRQ turned off. Older overlays retain these
 preferences and gray the unavailable options.
 
-Actual firmware execution and 1571 fast serial are visible but disabled in
-Advanced until the underlying emulator supports them. The original firmware has booted and acknowledged an isolated IEC attention signal
-in an Espressif emulator; this does not yet provide an integrated runtime.
-Preview downloads: [overlay 0.6.0-preview.2](https://github.com/oodler577/x16-emulator/releases/tag/serial-network-v0.6.0-preview.2).
+## Actual Meatloaf firmware (experimental)
+
+The separate **Meatloaf firmware** tab starts the original ESP32-S3 firmware in an integrated Windows experimental runtime. The normal Emu only/Favorites workflow uses the native overlay. Actual firmware requires the exact official R49 ROM and at 2 MHz an explicitly approved temporary IEC timing calibration; the original ROM is not modified. A compatible guest driver can negotiate SRQ/DATA fast bytes, while stock BASIC LOAD uses ordinary IEC. The session flash is not persistent; relaunch the runtime on reset. Full 1571-style U0 block burst and near-real-time speed are not claimed, and physical hardware validation is outstanding.
+
+The main launcher and native overlay are full releases; inclusion of this opt-in firmware feature does not make it a stable replacement for native Meatloaf.
+
+Emulator and profile settings show the verified native overlay version, include verification and copyable diagnostics, and resize their profile tabs to fit the window. The arguments preview is collapsed by default. The status bar shows the current operation while settings or data are loading.

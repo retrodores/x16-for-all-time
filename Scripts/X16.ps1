@@ -93,7 +93,7 @@ function Install-X16Release($Release, [string]$Destination, [bool]$Overwrite, [b
         }
         if ($SerialOverlay) {
             $step = 'Serial/Network overlay download'
-            Show-Stage "Reading bundled Serial/Network overlay 0.6.0-preview.3..."
+            Show-Stage "Reading bundled Serial/Network overlay 0.6.0..."
             $overlayZip = Join-Path $stage 'serial-network.zip'
             $overlayFiles = Join-Path $stage 'serial-network'
             $bundled = Join-Path $PSScriptRoot 'NativeOverlay\x16emu-serial-network-windows-x86_64.zip'
@@ -117,7 +117,7 @@ function Install-X16Release($Release, [string]$Destination, [bool]$Overwrite, [b
             if ($overlayExe.Length -ne [long]"__NATIVE_EXE_LENGTH__" -or
                 (Get-FileHash -LiteralPath $overlayExe.FullName -Algorithm SHA256).Hash -ne
                 '__NATIVE_EXE_HASH__') {
-                throw 'The Serial/Network executable did not match the 0.6.0-preview.3 release.'
+                throw 'The Serial/Network executable did not match the 0.6.0 release.'
             }
             if ((Get-FileHash -LiteralPath $baseRom -Algorithm SHA256).Hash -ne
                 'b81654cc8c87ed96e3ffc7c8e7c312c9f3b7b870c7bb34de61e61eac931b819a') {

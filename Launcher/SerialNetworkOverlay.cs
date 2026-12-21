@@ -8,7 +8,8 @@ namespace CommanderX16
     {
         public const string Version = MeatloafNetworkVersion;
         private const string IecVersion = "0.5.0";
-        public const string MeatloafNetworkVersion = "0.6.0-preview.3";
+        public const string MeatloafNetworkVersion = "0.6.0";
+        private const string MeatloafPreview3 = "0.6.0-preview.3";
         private const string MeatloafPreview2 = "0.6.0-preview.2";
         private const long BundledExeLength = 0; // populated by PrepareNativeOverlay.ps1
         private const string BundledExeHash = "__NATIVE_EXE_HASH__";
@@ -24,7 +25,7 @@ namespace CommanderX16
 
         public static bool SupportsIec(string version) => version == IecVersion || SupportsMeatloafNetwork(version);
 
-        public static bool SupportsMeatloafNetwork(string version) => version == MeatloafNetworkVersion || version == MeatloafPreview2 || version == MeatloafPreview1;
+        public static bool SupportsMeatloafNetwork(string version) => version == MeatloafNetworkVersion || version == MeatloafPreview3 || version == MeatloafPreview2 || version == MeatloafPreview1;
 
         public static bool SupportsCalypso(string version) => SupportsIec(version) || version == MultiSocketVersion || version == CalypsoVersion || version == CalypsoPatchVersion;
 
@@ -48,6 +49,8 @@ namespace CommanderX16
             {
                 var exe = new FileInfo(executable);
                 if (exe.Length == BundledExeLength && Matches(executable, BundledExeHash))
+                    return MatchesR49Rom(exe) ? MeatloafNetworkVersion : null;
+                if (exe.Length == 3563736 && Matches(executable, "c295c2ef6d5e075d41acd26709677b058ff2e5a45de1fce26a0ed791e8a069b7"))
                     return MatchesR49Rom(exe) ? MeatloafNetworkVersion : null;
                 string version;
                 string executableHash;

@@ -1,0 +1,180 @@
+name: X16 For All Time 1.0.21 stable release
+on:
+  push:
+    branches: [release-1.0.21]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: windows-stable-1-0-21
+  cancel-in-progress: true
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: oodler577/x16-emulator
+          ref: 11da01fe974136a4ad5bf8cc9f5dd3817556d94a
+          path: native-source
+      - uses: actions/checkout@v4
+        with:
+          repository: oodler577/x16-emulator
+          ref: ba271085a48b660bc00e8720b80784ef448f2b36
+          path: emulator-source
+      - name: Recover the already published and fully tested runtimes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          $run=gh api repos/retrodores/x16-for-all-time/actions/runs/50597709143 | ConvertFrom-Json
+          if($run.head_sha -ne 'a6f54310d193a0dd80f2af409b1ef8491612ef79' -or $run.conclusion -ne 'success'){throw 'Unexpected preview validation source'}
+          $jobs=(gh api repos/retrodores/x16-for-all-time/actions/runs/50597709143/jobs | ConvertFrom-Json).jobs
+          foreach($name in @('windows','installed-network (2)','installed-network (8)')){
+            if(($jobs | Where-Object {$_.name -eq $name}).conclusion -ne 'success'){throw "Missing verified preview job: $name"}
+          }
+          $base='https://github.com/retrodores/x16-for-all-time/releases/download/v1.0.20-firmware-preview.1'
+          New-Item -ItemType Directory -Force sealed-candidate | Out-Null
+          $exe=Join-Path $PWD 'sealed-candidate/X16ForAllTime-1.0.20-Setup.exe'
+          $zip=Join-Path $PWD 'sealed-candidate/x16emu-serial-network-windows-x86_64.zip'
+          Invoke-WebRequest -UseBasicParsing -Uri "$base/X16ForAllTime-1.0.20-Setup.exe" -OutFile $exe
+          Invoke-WebRequest -UseBasicParsing -Uri "$base/x16emu-serial-network-windows-x86_64.zip" -OutFile $zip
+          if((Get-FileHash $exe).Hash -ne '8150d3916faf66a518b40f247797891b0e9765abe78df33f900b5476593d710d'){throw 'Sealed installer digest mismatch'}
+          $folder=Join-Path $env:RUNNER_TEMP 'sealed-source-install'
+          $proc=Start-Process -FilePath $exe -Wait -PassThru -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',('/DIR="'+$folder+'"'))
+          if($proc.ExitCode -ne 0){throw 'Source installer failed'}
+          Copy-Item (Join-Path $folder 'FirmwareRuntime') -Destination FirmwareRuntime -Recurse
+          python Scripts/WindowsFirmware/PromoteNativeOverlay.py $zip NativeOverlay/x16emu-serial-network-windows-x86_64.zip native-source/packaging/RELEASE-NOTES.md
+          if($LASTEXITCODE -ne 0){throw 'Native overlay promotion failed'}
+          Push-Location emulator-source
+          try {
+            python tests/fetch_test_rom.py
+            if($LASTEXITCODE -ne 0){throw 'ROM fetch failed'}
+          } finally {Pop-Location}
+      - uses: microsoft/setup-msbuild@v2
+      - name: Build and hash final installer
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          .\Build.ps1
+          $setup=Get-Item dist/X16ForAllTime-1.0.21-Setup.exe
+          $hash=(Get-FileHash $setup.FullName).Hash.ToLowerInvariant()
+          "$hash  $($setup.Name)" | Set-Content -Encoding ASCII dist/SHA256SUMS
+      - name: Verify final installer and all launch settings
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          $folder=Join-Path $env:RUNNER_TEMP 'firmware-preview-install'
+          $rom=(Resolve-Path emulator-source/build/test-rom.bin).Path
+          .\Scripts\WindowsFirmware\VerifyInstaller.ps1 -Installer (Resolve-Path dist/X16ForAllTime-1.0.21-Setup.exe) -InstallDir $folder -Rom $rom
+          .\Scripts\WindowsGopher\LaunchSettingsUx.ps1 -AssemblyPath (Join-Path $folder 'X16ForAllTime.exe') -Output (Join-Path $env:RUNNER_TEMP 'launch-ux')
+      - name: Installed native overlay update and live tests at 2 and 8 MHz
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          .\Scripts\WindowsFirmware\VerifyNativeInstaller.ps1 -InstallDir (Join-Path $env:RUNNER_TEMP 'firmware-preview-install') -NativeTest native-source/tests/test_portable_meatloaf_live.py
+      - name: Installed interactive actual Meatloaf sessions at 2 and 8 MHz
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          $runtime=Join-Path $env:RUNNER_TEMP 'firmware-preview-install/FirmwareRuntime'
+          New-Item -ItemType Directory -Force emulator-source/evidence | Out-Null
+          foreach($mhz in @('2','8')){
+            python Scripts/WindowsFirmware/VerifyWindow.py $runtime emulator-source/build/test-rom.bin "emulator-source/evidence/installed-window-$mhz.log" --mhz $mhz
+            if($LASTEXITCODE -ne 0){throw "Installed firmware interactive test failed at $mhz MHz"}
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: final-ux-and-native-evidence
+          path: |
+            emulator-source/evidence/**
+            native-live-evidence/**
+            ${{ runner.temp }}/launch-ux/*.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: X16ForAllTime-Firmware-Verified-Setup
+          path: |
+            dist/X16ForAllTime-1.0.21-Setup.exe
+            dist/SHA256SUMS
+            NativeOverlay/x16emu-serial-network-windows-x86_64.zip
+          if-no-files-found: error
+  installed-network:
+    needs: windows
+    runs-on: windows-2022
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        mhz: [2,8]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: oodler577/x16-emulator
+          ref: ba271085a48b660bc00e8720b80784ef448f2b36
+          path: emulator-source
+      - uses: actions/download-artifact@v4
+        with:
+          name: X16ForAllTime-Firmware-Verified-Setup
+          path: setup
+      - name: Install the final hash-verified setup
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          $exe=Get-Item setup/dist/X16ForAllTime-1.0.21-Setup.exe
+          if((Get-FileHash $exe.FullName).Hash -ne ((Get-Content setup/dist/SHA256SUMS).Split(' ')[0])){throw 'Setup hash differs'}
+          $folder=Join-Path $env:RUNNER_TEMP 'firmware-network-install'
+          $p=Start-Process -FilePath $exe.FullName -Wait -PassThru -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',('/DIR="'+$folder+'"'))
+          if($p.ExitCode -ne 0){throw "Installer failed $($p.ExitCode)"}
+          cd emulator-source
+          python tests/fetch_test_rom.py
+          if($LASTEXITCODE -ne 0){throw 'ROM fetch failed'}
+          New-Item -ItemType Directory -Force evidence | Out-Null
+      - name: Actual installed PTERM receive and SRQ notification
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          $r=Join-Path $env:RUNNER_TEMP 'firmware-network-install/FirmwareRuntime'
+          $env:PATH="$r;$env:PATH"
+          cd emulator-source
+          python -u tools/run_firmware_network_probe.py --relay "$r/esp-emu-relay.exe" --mode terminal --image "$r/firmware.bin" --wasm-module "$r/esp_emu.js" --node-addon "$r/x16_firmware_node.node" --x16emu "$r/node.exe" --rom build/test-rom.bin --output evidence/terminal --mhz ${{ matrix.mhz }} --timeout 120
+          if($LASTEXITCODE -ne 0){throw 'PTERM fixture failed'}
+      - name: Actual installed fast ML short code directory (external endpoint)
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          $r=Join-Path $env:RUNNER_TEMP 'firmware-network-install/FirmwareRuntime'
+          $env:PATH="$r;$env:PATH"
+          cd emulator-source
+          python -u tools/run_firmware_network_probe.py --relay "$r/esp-emu-relay.exe" --mode ml-fast-directory --image "$r/firmware.bin" --wasm-module "$r/esp_emu.js" --node-addon "$r/x16_firmware_node.node" --x16emu "$r/node.exe" --rom build/test-rom.bin --output evidence/ml-fast-directory --mhz ${{ matrix.mhz }} --timeout 210
+          if($LASTEXITCODE -ne 0){throw 'Live ML diagnostic failed'}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: installed-network-${{ matrix.mhz }}mhz
+          path: emulator-source/evidence/**
+  publish-stable:
+    needs: [windows, installed-network]
+    if: github.ref_name == 'release-1.0.21'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: X16ForAllTime-Firmware-Verified-Setup
+          path: dist
+      - name: Publish stable launcher with the verified native overlay
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cd dist/dist
+          cp ../NativeOverlay/x16emu-serial-network-windows-x86_64.zip .
+          sha256sum x16emu-serial-network-windows-x86_64.zip >> SHA256SUMS
+          tr -d '\r' < SHA256SUMS | sha256sum -c
+          gh release create v1.0.21 X16ForAllTime-1.0.21-Setup.exe x16emu-serial-network-windows-x86_64.zip SHA256SUMS --target "${GITHUB_SHA}" --latest --title "X16 For All Time 1.0.21" --notes "Stable Windows launcher; native R49 Serial/Network overlay 0.6.0 bundled (same verified executable and DLLs as preview.3). Includes native Meatloaf HTTP/HTTPS, official ML: short-code resolution, successive loads, native IEC device 16 networking, SRQ and PTERM. Launcher verifies the overlay version and supports expandable profile tabs, collapsible arguments, activity feedback and backup-preserving upgrades. The separate optional Meatloaf firmware tab remains experimental, not the default: at 2 MHz it needs an explicitly approved temporary R49 timing calibration, and stock BASIC LOAD uses ordinary IEC. Compatible guest driver required for negotiated SRQ/DATA fast serial; no claim of physical hardware validation, full 1571 U0 block burst, persistent session flash or near-real-time speed. The firmware runtime is unchanged from the validated preview installer. Native and installed actual-firmware interactive, PTERM receive/SRQ and live ML fast directory tests gate release at 2 and 8 MHz. Source overlay tag: https://github.com/oodler577/x16-emulator/tree/serial-network-v0.6.0. The standalone Windows native ZIP is included as well as the installer."

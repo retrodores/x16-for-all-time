@@ -13,7 +13,7 @@ if ($LASTEXITCODE -ne 0) {throw (Get-Content $result -Raw)}
 $r=Get-Content $result -Raw | ConvertFrom-Json
 if (!(Test-Path (Join-Path $r.Backup 'keep-me.txt'))) {throw 'Prior installation was not preserved'}
 $v=$overlay.GetMethod('Detect').Invoke($null,@([string]$r.Exe))
-if($v -ne '0.6.0-preview.3'){throw "Incorrect installed overlay version: $v"}
+if($v -ne '0.6.0'){throw "Incorrect installed overlay version: $v"}
 $exe=$r.Exe
 # The actual native installed binary and transport, not the firmware runtime.
 python -u $NativeTest --candidate $exe

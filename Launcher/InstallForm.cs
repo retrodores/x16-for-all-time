@@ -17,7 +17,7 @@ namespace CommanderX16
         private readonly TextBox destination = new TextBox { ReadOnly = true, Dock = DockStyle.Fill };
         private readonly CheckBox serialOverlay = new CheckBox
         {
-            Text = "Install Serial/Network + Meatloaf / SRQ preview (R49 Win64)", AutoSize = true, Enabled = false
+            Text = "Install Serial/Network + Meatloaf / SRQ 0.6.0 (R49 Win64)", AutoSize = true, Enabled = false
         };
         private bool changingRelease;
         private readonly CheckBox overwrite = new CheckBox { Text = "Overwrite existing installation", AutoSize = true };
@@ -91,8 +91,8 @@ namespace CommanderX16
                 if (changingRelease) return;
                 var selected = (Release)releases.SelectedItem;
                 string stock = DefaultFolder(selected);
-                if (Same(folderName.Text, stock) || Same(folderName.Text, stock + "-meatloaf-preview"))
-                    folderName.Text = stock + (serialOverlay.Checked ? "-meatloaf-preview" : "");
+                if (Same(folderName.Text, stock) || Same(folderName.Text, stock + "-meatloaf-preview") || Same(folderName.Text, stock + "-meatloaf"))
+                    folderName.Text = stock + (serialOverlay.Checked ? "-meatloaf" : "");
                 UpdateDestination();
             };
             parent.TextChanged += (sender, args) => UpdateDestination();

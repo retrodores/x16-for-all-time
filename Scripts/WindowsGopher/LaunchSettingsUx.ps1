@@ -117,7 +117,7 @@ try {
 Write-Host 'Interactive launch settings validation passed.'
 
 # Verify the new controls on a fixture identifying the new capability level.
-Put $emu SerialOverlayVersion '0.6.0-preview.3'
+Put $emu SerialOverlayVersion '0.6.0'
 $form=Open-Dialog $emu $null
 try {
     $form.Show()

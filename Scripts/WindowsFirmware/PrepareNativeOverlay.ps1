@@ -22,5 +22,5 @@ try {
   # Build from pristine source; refuse to silently reinterpret a previously stamped package.
   if (!$s.Contains($zipHash) -or !$s.Contains($exeHash)) {throw 'Native package changed after stamping; restore the tracked X16.ps1 template first.'}
   [IO.File]::WriteAllText($script,$s)
-  Write-Host "Native 0.6.0-preview.3: ZIP SHA256 $zipHash; EXE $($exe.Length) bytes SHA256 $exeHash"
+  Write-Host "Native 0.6.0: ZIP SHA256 $zipHash; EXE $($exe.Length) bytes SHA256 $exeHash"
 } finally {if (Test-Path $temp) {Remove-Item $temp -Recurse -Force}}
