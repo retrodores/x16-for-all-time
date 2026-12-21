@@ -12,7 +12,7 @@ concurrency:
 jobs:
   windows:
     runs-on: windows-2022
-    timeout-minutes: 18
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
@@ -40,21 +40,48 @@ jobs:
           $base='https://github.com/retrodores/x16-for-all-time/releases/download/v1.0.20-firmware-preview.1'
           New-Item -ItemType Directory -Force sealed-candidate | Out-Null
           $exe=Join-Path $PWD 'sealed-candidate/X16ForAllTime-1.0.20-Setup.exe'
-          $zip=Join-Path $PWD 'sealed-candidate/x16emu-serial-network-windows-x86_64.zip'
           Invoke-WebRequest -UseBasicParsing -Uri "$base/X16ForAllTime-1.0.20-Setup.exe" -OutFile $exe
-          Invoke-WebRequest -UseBasicParsing -Uri "$base/x16emu-serial-network-windows-x86_64.zip" -OutFile $zip
           if((Get-FileHash $exe).Hash -ne '8150d3916faf66a518b40f247797891b0e9765abe78df33f900b5476593d710d'){throw 'Sealed installer digest mismatch'}
           $folder=Join-Path $env:RUNNER_TEMP 'sealed-source-install'
           $proc=Start-Process -FilePath $exe -Wait -PassThru -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',('/DIR="'+$folder+'"'))
           if($proc.ExitCode -ne 0){throw 'Source installer failed'}
           Copy-Item (Join-Path $folder 'FirmwareRuntime') -Destination FirmwareRuntime -Recurse
-          python Scripts/WindowsFirmware/PromoteNativeOverlay.py $zip NativeOverlay/x16emu-serial-network-windows-x86_64.zip native-source/packaging/RELEASE-NOTES.md
-          if($LASTEXITCODE -ne 0){throw 'Native overlay promotion failed'}
           Push-Location emulator-source
           try {
             python tests/fetch_test_rom.py
             if($LASTEXITCODE -ne 0){throw 'ROM fetch failed'}
           } finally {Pop-Location}
+      - name: Wait for and verify the official stable native overlay release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          $deadline=(Get-Date).AddMinutes(12)
+          do {
+            $nativeRun=gh api repos/oodler577/x16-emulator/actions/runs/50725128173 | ConvertFrom-Json
+            if($LASTEXITCODE -ne 0){throw 'Could not check native release workflow'}
+            if($nativeRun.head_sha -ne '11da01fe974136a4ad5bf8cc9f5dd3817556d94a' -or $nativeRun.head_branch -ne 'serial-network-v0.6.0'){throw 'Native release source differs'}
+            if($nativeRun.status -eq 'completed'){
+              if($nativeRun.conclusion -ne 'success'){throw "Native release validation failed: $($nativeRun.conclusion)"}
+              break
+            }
+            if((Get-Date) -gt $deadline){throw 'Timed out waiting for official native overlay release'}
+            Write-Host 'Native release CI still running; waiting for verified assets.'
+            Start-Sleep -Seconds 20
+          } while($true)
+          $release=gh api repos/oodler577/x16-emulator/releases/tags/serial-network-v0.6.0 | ConvertFrom-Json
+          if($LASTEXITCODE -ne 0 -or $release.draft -or $release.prerelease -or $release.tag_name -ne 'serial-network-v0.6.0'){throw 'Official stable native overlay release is not published'}
+          New-Item -ItemType Directory -Force NativeOverlay | Out-Null
+          gh release download serial-network-v0.6.0 --repo oodler577/x16-emulator --pattern x16emu-serial-network-windows-x86_64.zip --pattern SHA256SUMS --dir NativeOverlay
+          if($LASTEXITCODE -ne 0){throw 'Official stable overlay download failed'}
+          $zip='NativeOverlay/x16emu-serial-network-windows-x86_64.zip'
+          $sum=(Get-Content NativeOverlay/SHA256SUMS | Where-Object {$_ -match ' x16emu-serial-network-windows-x86_64\.zip$'}).Split(' ')[0]
+          $actual=(Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          $asset=$release.assets | Where-Object {$_.name -eq 'x16emu-serial-network-windows-x86_64.zip'}
+          if($actual -ne $sum -or $asset.digest -ne "sha256:$actual"){throw 'Official release ZIP checksum mismatch'}
+          Remove-Item NativeOverlay/SHA256SUMS
+          Write-Host "Bundling exact official stable overlay archive: $actual"
       - uses: microsoft/setup-msbuild@v2
       - name: Build and hash final installer
         shell: powershell
@@ -177,4 +204,4 @@ jobs:
           cp ../NativeOverlay/x16emu-serial-network-windows-x86_64.zip .
           sha256sum x16emu-serial-network-windows-x86_64.zip >> SHA256SUMS
           tr -d '\r' < SHA256SUMS | sha256sum -c
-          gh release create v1.0.21 X16ForAllTime-1.0.21-Setup.exe x16emu-serial-network-windows-x86_64.zip SHA256SUMS --target "${GITHUB_SHA}" --latest --title "X16 For All Time 1.0.21" --notes "Stable Windows launcher; native R49 Serial/Network overlay 0.6.0 bundled (same verified executable and DLLs as preview.3). Includes native Meatloaf HTTP/HTTPS, official ML: short-code resolution, successive loads, native IEC device 16 networking, SRQ and PTERM. Launcher verifies the overlay version and supports expandable profile tabs, collapsible arguments, activity feedback and backup-preserving upgrades. The separate optional Meatloaf firmware tab remains experimental, not the default: at 2 MHz it needs an explicitly approved temporary R49 timing calibration, and stock BASIC LOAD uses ordinary IEC. Compatible guest driver required for negotiated SRQ/DATA fast serial; no claim of physical hardware validation, full 1571 U0 block burst, persistent session flash or near-real-time speed. The firmware runtime is unchanged from the validated preview installer. Native and installed actual-firmware interactive, PTERM receive/SRQ and live ML fast directory tests gate release at 2 and 8 MHz. Source overlay tag: https://github.com/oodler577/x16-emulator/tree/serial-network-v0.6.0. The standalone Windows native ZIP is included as well as the installer."
+          gh release create v1.0.21 X16ForAllTime-1.0.21-Setup.exe x16emu-serial-network-windows-x86_64.zip SHA256SUMS --target "${GITHUB_SHA}" --latest --title "X16 For All Time 1.0.21" --notes "Stable Windows launcher; native R49 Serial/Network overlay 0.6.0 bundled (official stable Windows overlay built from the same native implementation as preview.3). Includes native Meatloaf HTTP/HTTPS, official ML: short-code resolution, successive loads, native IEC device 16 networking, SRQ and PTERM. Launcher verifies the overlay version and supports expandable profile tabs, collapsible arguments, activity feedback and backup-preserving upgrades. The separate optional Meatloaf firmware tab remains experimental, not the default: at 2 MHz it needs an explicitly approved temporary R49 timing calibration, and stock BASIC LOAD uses ordinary IEC. Compatible guest driver required for negotiated SRQ/DATA fast serial; no claim of physical hardware validation, full 1571 U0 block burst, persistent session flash or near-real-time speed. The firmware runtime is unchanged from the validated preview installer. Native and installed actual-firmware interactive, PTERM receive/SRQ and live ML fast directory tests gate release at 2 and 8 MHz. Source overlay tag: https://github.com/oodler577/x16-emulator/tree/serial-network-v0.6.0. The standalone Windows native ZIP is included as well as the installer."
